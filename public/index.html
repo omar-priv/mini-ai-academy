@@ -164,14 +164,14 @@
 
   <section class="panel training-panel" aria-labelledby="trainingTitle">
     <div class="activity-heading">
-      <div class="section-heading compact"><span class="section-number">05</span><div><h2 id="trainingTitle">مختبر تدريب الأوزان</h2><p>جهّز بيانات معتمدة، ثم درّب Qwen3.5-4B على GPU سحابي.</p></div></div>
+      <div class="section-heading compact"><span class="section-number">05</span><div><h2 id="trainingTitle">مختبر تدريب الأوزان</h2><p>نستخدم نماذج Cloudflare الحالية كمعلّمين، ونُدرّب Gemma 2B بإضافة LoRA خفيفة قابلة للتشغيل على Cloudflare.</p></div></div>
       <span class="activity-caption">REAL FINE-TUNING</span>
     </div>
     <div class="training-stats">
       <div><span>أسئلة البنك</span><strong id="bankTotal">500</strong></div>
       <div><span>أمثلة معتمدة محلياً</span><strong id="trainingCount">0</strong></div>
       <div><span>أسئلة مخصصة</span><strong id="customQuestionCount">0</strong></div>
-      <div><span>النموذج المستهدف</span><strong>Qwen3.5-4B</strong></div>
+      <div><span>النموذج المستهدف</span><strong>Gemma 2B · LoRA</strong></div>
     </div>
     <p class="training-note">المحاولة والمراجعة داخل الموقع لا تعدّلان الأوزان. زر التصدير ينتج بيانات SFT فقط؛ ملف النموذج المعدّل ينتج بعد تشغيل Fine-tuning على GPU.</p>
     <div class="dataset-actions"><button id="exportTraining" class="button button-primary">تنزيل بيانات التدريب المعتمدة</button></div>
