@@ -38,7 +38,7 @@ jobs:
           import json
           from pathlib import Path
 
-          notebook = json.loads(Path("training/kaggle_gemma2_lora.ipynb").read_text(encoding="utf-8"))
+          notebook = json.loads(Path("training/kaggle_mistral7b_lora.ipynb").read_text(encoding="utf-8"))
           assert notebook.get("nbformat") == 4
           for number, cell in enumerate(notebook.get("cells", []), start=1):
               if cell.get("cell_type") != "code":
