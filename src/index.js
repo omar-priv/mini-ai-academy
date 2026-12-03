@@ -278,7 +278,7 @@ async function arena(request, env) {
             : [primaryModel, models.student, models.teacherA];
         const usedElsewhere = new Set(Object.values(usedModels));
         const candidates = [...new Set(roleOrder)].sort((left, right) => {
-          if (role === "student") return 0;
+          if (role === "student" || (role === "teacherA" && streamId === "teacherA") || role === "teacherB") return 0;
           return Number(usedElsewhere.has(left)) - Number(usedElsewhere.has(right));
         });
         let lastError = "";
