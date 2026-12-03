@@ -316,6 +316,10 @@ def main() -> None:
     if trainer.is_world_process_zero():
         adapter_dir.mkdir(parents=True, exist_ok=True)
     trainer.accelerator.wait_for_everyone()
+    # FSDP2 must gather the adapter state on every rank before the portable
+    # single-file PEFT export. Only the main process writes the files.
+    if trainer.is_fsdp_enabled:
+        trainer.accelerator.state.fsdp_plugin.set_state_dict_type("FULL_STATE_DICT")
     trainer.save_model(str(adapter_dir))
     trainer.accelerator.wait_for_everyone()
 
