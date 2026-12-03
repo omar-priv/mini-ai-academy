@@ -70,7 +70,7 @@ async function eventData(e){
  }
  if(e.type==="error"){
   lastExample=null;if($("correctionPanel"))$("correctionPanel").hidden=true;log("خطأ",e.message);$("state").textContent="فشلت الجلسة";
-  $("save").disabled=true;$("saveStatus").textContent="الجلسة لم تكتمل؛ لم يتم اعتماد أو حفظ مثال. السبب: "+e.message;
+  $("save").disabled=true;$("saveStatus").textContent="الجلسة لم تكتمل. أي إجابات وصلت قبل التعطّل حُفظت كمحاولة جزئية للمراجعة، لكنها لم تدخل بيانات تدريب الأوزان. السبب: "+e.message;
   $("live").textContent="ERROR";document.querySelectorAll(".agent").forEach(el=>el.classList.remove("active"));return
  }
 }
