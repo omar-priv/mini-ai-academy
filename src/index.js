@@ -44,9 +44,9 @@ async function arena(request,env){
 }
 async function handle(request,env){
  const url=new URL(request.url);
- if(url.pathname==="/api/health")return json({ok:true,service:"Mini AI Academy",version:"0.4.0",ai:!!env.AI,database:!!env.DB});
+ if(url.pathname==="/api/health")return json({ok:true,service:"Mini AI Academy",version:"1.0.0",ai:!!env.AI,database:!!env.DB});
  if(url.pathname.startsWith("/api/")&&!authorised(request,env))return json({error:env.ACADEMY_ACCESS_CODE?"رمز الدخول غير صحيح.":"لازم تضيف ACADEMY_ACCESS_CODE في Worker Secrets أولاً."},env.ACADEMY_ACCESS_CODE?401:503);
- if(url.pathname==="/api/config"){return json({models:{student:model(env,"STUDENT_MODEL"),teacherA:model(env,"TEACHER_A_MODEL"),teacherB:model(env,"TEACHER_B_MODEL")},database:!!env.DB,version:"0.4.0",freeQuotaNote:"Workers AI free allocation is limited; usage may pause when quota is exhausted."})}
+ if(url.pathname==="/api/config"){return json({models:{student:model(env,"STUDENT_MODEL"),teacherA:model(env,"TEACHER_A_MODEL"),teacherB:model(env,"TEACHER_B_MODEL")},database:!!env.DB,version:"1.0.0",freeQuotaNote:"Workers AI free allocation is limited; usage may pause when quota is exhausted."})}
  if(url.pathname==="/api/arena"&&request.method==="POST")return arena(request,env);
  if(url.pathname==="/api/examples"&&request.method==="POST"){if(!env.DB)return json({error:"قاعدة D1 مش مفعّلة على هذا النشر."},503);let ex;try{ex=await request.json()}catch{return json({error:"JSON غير صالح"},400)}if(!Array.isArray(ex.messages)||ex.messages.length<3)return json({error:"المثال ناقص."},400);await saveExample(env,ex,"human-approved");return json({ok:true},201)}
  if(url.pathname==="/api/examples/export"){if(!env.DB)return json({error:"قاعدة D1 مش مفعّلة."},503);await schema(env);const r=await env.DB.prepare("SELECT payload FROM examples ORDER BY id DESC LIMIT 3000").all();const body=(r.results||[]).map(x=>x.payload).join("\n");return new Response(body+(body?"\n":""),{headers:{"Content-Type":"application/x-ndjson; charset=utf-8","Content-Disposition":"attachment; filename=mini-ai-academy-dataset.jsonl"}})}
