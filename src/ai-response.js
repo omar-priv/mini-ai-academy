@@ -27,15 +27,15 @@ export function extractAIText(payload) {
   if (Array.isArray(payload)) return payload.map(extractAIText).join("");
   if (typeof payload !== "object") return "";
 
-  for (const value of [payload.response, payload.token, payload.output_text, payload.text, payload.content, payload.message?.content]) {
-    const text = asText(value);
+  for (const value of [payload.response, payload.token, payload.output_text, payload.text, payload.content, payload.message?.content, payload.output?.[0]?.content]) {
+    const text = typeof value === "string" ? value : extractAIText(value) || asText(value);
     if (text.trim()) return text;
   }
 
   if (Array.isArray(payload.choices)) {
     for (const choice of payload.choices) {
       for (const value of [choice?.delta?.content, choice?.message?.content, choice?.text]) {
-        const text = asText(value);
+        const text = typeof value === "string" ? value : extractAIText(value) || asText(value);
         if (text.trim()) return text;
       }
     }
@@ -51,7 +51,7 @@ export function extractAIText(payload) {
     }
   }
 
-  for (const nested of [payload.result, payload.data, payload.output]) {
+  for (const nested of [payload.result, payload.data, payload.output, payload.message]) {
     const text = extractAIText(nested);
     if (text.trim()) return text;
   }
