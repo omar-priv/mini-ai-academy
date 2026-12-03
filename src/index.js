@@ -311,7 +311,22 @@ async function arena(request, env) {
         }
         if (!prompt) throw new Error("لم يتم تجهيز التحدي.");
 
-        const hiddenRubric = rubricForTeachers(challenge?.rubric);
+        const hiddenRubric = rubricForTeachers(challenge?.rubric || body.rubric);
+        const teacherReferenceText = await ask(
+          "teacherA",
+          "المعلّم A · يبني إجابة مرجعية مستقلة",
+          "teacherReference",
+          models.teacherA,
+          [
+            { role: "system", content: "حل السؤال من الصفر. أعطِ إجابة صحيحة وشرحاً تعليمياً موجزاً وسبب اختيارها وسبب استبعاد البدائل. لا تخترع عند الشك ولا تعرض سلسلة التفكير الداخلية. أعد JSON فقط بهذا الشكل: {\"answer\":\"الإجابة\",\"explanation\":\"شرح مختصر\",\"why_this\":\"سبب الاختيار\",\"why_not\":\"سبب استبعاد البدائل\"}." + hiddenRubric },
+            { role: "user", content: "السؤال:\n" + prompt + "\n\nحل السؤال بنفسك دون الاعتماد على إجابة جاهزة." }
+          ],
+          650
+        );
+        const teacherReference = parseJsonObject(teacherReferenceText);
+        const teacherReferenceAnswer = String(teacherReference?.answer || "").trim();
+        if (!teacherReferenceAnswer) throw new Error("المعلم لم ينتج إجابة مرجعية صالحة.");
+
         const first = await ask(
           "student",
           "الطالب · المحاولة الأولى",
