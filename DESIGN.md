@@ -8,7 +8,8 @@ Help one person observe an AI student learning through an attempt, precise criti
 
 - Identity: a quiet learning lab, not a generic AI SaaS dashboard.
 - Base: deep olive-charcoal #101713; surfaces #18221c and #1e2a22.
-- Text: warm off-white #edf1e8; muted green-grey #a1ae9f.
+- Text: warm off-white #edf1e8; muted green-grey #a1ae9f; secondary labels #8b998c.
+- Interactive borders use #6c7d6c against dark surfaces; keyboard focus uses a visible leaf-green outline.
 - Main accent: pale leaf #c2db96 for the student and primary action.
 - Secondary accent: warm amber #e6b37d for teacher review and question metadata.
 - Danger: muted coral only for stop/error states.
@@ -24,10 +25,10 @@ Help one person observe an AI student learning through an attempt, precise criti
 
 ## Motion
 
-- One short entrance sequence on page load establishes hierarchy.
+- One short entrance sequence is reserved for the intro only; the rest of the page does not scroll-reveal as a template.
 - A border/position change marks the currently active agent.
-- New answer bubbles enter once; no perpetual pulsing, floating, or background loops.
-- Respect prefers-reduced-motion and keep all effects CSS-only.
+- New answer bubbles enter once; the current agent gets a clear border state; no perpetual pulsing, floating, or background loops.
+- Respect prefers-reduced-motion and keep all effects CSS-only. Keyboard focus remains visible.
 
 ## Performance
 
