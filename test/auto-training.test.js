@@ -63,3 +63,37 @@ test("the challenge API exposes all 500 built-in questions", async () => {
   assert.equal(data.counts.programming, 250);
   assert.equal(data.counts.psychology, 250);
 });
+test("a failed teacher verification still saves the partial attempt but excludes it from fine-tuning", async () => {
+  const writes = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) { return { async run() { writes.push({ sql, values }); return { success: true }; } }; },
+        async run() { writes.push({ sql, values: [] }); return { success: true }; }
+      };
+    }
+  };
+  let studentCalls = 0;
+  const ai = {
+    async run(model, options) {
+      const system = options.messages?.[0]?.content || "";
+      if (model.includes("glm-4.7-flash") && system.includes("حل السؤال من الصفر")) {
+        return { response: JSON.stringify({ answer: "مرجع أولي صحيح", explanation: "شرح أولي", why_this: "سبب الاختيار", why_not: "سبب البدائل" }) };
+      }
+      if (model.includes("glm-4.7-flash")) return { response: "مراجعة المعلم الأولى" };
+      if (model.includes("qwen3.8")) return { response: "هذا ليس JSON صالحاً" };
+      studentCalls += 1;
+      return { response: studentCalls === 1 ? "محاولة أولى محفوظة جزئياً" : "محاولة محسنة محفوظة جزئياً" };
+    }
+  };
+  const request = new Request("https://academy.test/api/arena", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "اشرح كيف تصمم اختباراً برمجياً يغطي الحالات الحدية ويكشف أخطاء التزامن." })
+  });
+  const response = await worker.fetch(request, { AI: ai, DB: db }, {});
+  const body = await response.text();
+  assert.ok(body.includes('"type":"partial"'), "a partial-save event should be emitted");
+  assert.ok(writes.some(item => item.sql.includes("INSERT INTO examples")), "partial attempt is saved");
+  assert.equal(writes.some(item => item.sql.includes("INSERT OR REPLACE INTO training_examples")), false, "unverified answers are not fine-tuning targets");
+});
