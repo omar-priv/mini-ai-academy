@@ -47,7 +47,16 @@ async function readModelOutput(output, onToken) {
     const contentType = output.headers.get("content-type") || "";
     if (contentType.includes("text/event-stream")) return readAIStream(output, onToken);
     const raw = await output.text();
-    const text = extractAIText(raw);
+    let text = "";
+    try {
+      const parsed = JSON.parse(raw);
+      text = extractAIText(parsed);
+      const isTransportEnvelope = parsed && typeof parsed === "object" &&
+        ["choices", "response", "candidates", "result", "data", "output"].some(key => key in parsed);
+      if (!text && !isTransportEnvelope) text = raw;
+    } catch {
+      text = raw;
+    }
     if (text.trim()) onToken(text);
     return text;
   }
@@ -101,8 +110,16 @@ async function callAI(env, modelId, messages, onToken, maxTokens = 400) {
     try {
       const options = { ...baseOptions, stream };
       const output = await env.AI.run(modelId, options);
-      const answer = await readModelOutput(output, onToken);
-      if (answer && answer.trim()) return answer.trim();
+      const attemptChunks = [];
+      const answer = await readModelOutput(output, chunk => attemptChunks.push(chunk));
+      if (answer && answer.trim()) {
+        if (attemptChunks.length) {
+          for (const chunk of attemptChunks) onToken(chunk);
+        } else {
+          onToken(answer);
+        }
+        return answer.trim();
+      }
       failures.push(stream ? "البث لم يحتوِ نصاً" : "الاستجابة الكاملة لم تحتوِ نصاً");
     } catch (error) {
       failures.push((stream ? "stream" : "sync") + ": " + (error?.message || "خطأ غير معروف").slice(0, 220));
