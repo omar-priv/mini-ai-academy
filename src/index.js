@@ -380,27 +380,46 @@ async function arena(request, env) {
           throw new Error("المعلّم B لم يُرجع تقييماً منظماً صالحاً. لم نعتمد النتيجة ولم نحفظ المثال.");
         }
 
+        const teacherCorrection = {
+          answer: judge.referenceAnswer || teacherReferenceAnswer,
+          explanation: judge.explanation || String(teacherReference?.explanation || ""),
+          whyThis: judge.whyThis || String(teacherReference?.why_this || ""),
+          whyNot: judge.whyNot || String(teacherReference?.why_not || ""),
+          answerVerified: judge.referenceVerified === true && judge.confidence >= 0.72,
+          confidence: judge.confidence
+        };
         const example = {
+          id: crypto.randomUUID(),
           topic: challenge?.topic || topic,
           difficulty: challenge?.difficulty || difficulty,
-          challengeId: challenge?.id || null,
+          challengeId: challenge?.id || body.questionId || null,
           prompt,
-          gradingRubric: challenge?.rubric || null,
+          gradingRubric: challenge?.rubric || body.rubric || null,
+          teacherReference: { ...teacherReference, answer: teacherReferenceAnswer },
+          teacherCorrection,
+          autoTeacherVerified: teacherCorrection.answerVerified && teacherCorrection.answer.length > 20,
           messages: [
             { role: "user", content: prompt },
+            { role: "teacher_reference", content: teacherReferenceText },
             { role: "student_initial", content: first },
             { role: "teacher_a_review", content: reviewA },
             { role: "student_revised", content: revised },
             { role: "teacher_b_review", content: reviewB }
           ],
           evaluation: judge,
-          models: usedModels
+          models: usedModels,
+          trainingStatus: teacherCorrection.answerVerified ? "teacher-verified" : "saved-needs-review",
+          savedAt: new Date().toISOString()
         };
         let autoSaved = false;
-        if (body.autoApprove === true && judge.verdict === "ACCEPT" && judge.score >= 85 && env.DB) {
-          autoSaved = await saveExample(env, example, "auto-approved-by-evaluation");
+        let saveResult = { saved: false, localOnly: !env.DB, trainingReady: false };
+        try {
+          saveResult = await saveExample(env, example, example.autoTeacherVerified ? "auto-teacher-verified" : "auto-collected-needs-review");
+          autoSaved = saveResult.saved;
+        } catch (saveError) {
+          emit("saveWarning", { message: (saveError?.message || "تعذر الحفظ السحابي").slice(0, 300) });
         }
-        emit("done", { example, judge, autoSaved, models: usedModels });
+        emit("done", { example, judge, autoSaved, saveResult, models: usedModels });
       } catch (error) {
         emit("error", { message: error?.message || "خطأ غير معروف" });
       } finally {
