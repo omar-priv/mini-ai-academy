@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Train a Cloudflare-compatible Gemma 2B LoRA adapter from human-approved data.
+"""Train a Cloudflare-compatible Mistral 7B LoRA adapter on two free Kaggle T4 GPUs.
 
-This updates adapter weights (not the frozen base model). The adapter can be
-uploaded to Cloudflare Workers AI's @cf/google/gemma-2b-it-lora endpoint.
-Run on a free cloud GPU notebook when one is available, not on the local laptop.
+This updates real LoRA adapter tensors. The pretrained base weights stay frozen.
+The adapter is compatible with Cloudflare's active Mistral 7B v0.2 LoRA runtime.
 """
 from __future__ import annotations
 
@@ -16,18 +15,22 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-BASE_MODEL = "google/gemma-2-2b-it"
+BASE_MODEL = "mistralai/Mistral-7B-Instruct-v0.2"
+RUNTIME_MODEL = "@cf/mistral/mistral-7b-instruct-v0.2-lora"
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Fine-tune Gemma 2B with a Cloudflare-compatible LoRA adapter.")
+    parser = argparse.ArgumentParser(
+        description="Fine-tune Mistral 7B Instruct v0.2 with Cloudflare-compatible LoRA."
+    )
     parser.add_argument("--dataset", default="mini-ai-academy-training.jsonl")
-    parser.add_argument("--output", default="mini-ai-academy-gemma-2b-lora")
+    parser.add_argument("--output", default="mini-ai-academy-mistral-7b-lora")
     parser.add_argument("--model", default=BASE_MODEL)
     parser.add_argument("--epochs", type=float, default=2.0)
-    parser.add_argument("--max-length", type=int, default=1024)
+    parser.add_argument("--max-length", type=int, default=512)
     parser.add_argument("--seed", type=int, default=3407)
-    parser.add_argument("--min-gpu-gb", type=float, default=7.0)
+    parser.add_argument("--min-gpu-gb", type=float, default=15.0)
+    parser.add_argument("--min-gpus", type=int, default=2)
     return parser.parse_args()
 
 
@@ -37,6 +40,7 @@ def load_examples(path: Path) -> list[dict[str, Any]]:
     examples: list[dict[str, Any]] = []
     seen: set[str] = set()
     rejected = 0
+
     for line_number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not raw.strip():
             continue
@@ -44,10 +48,12 @@ def load_examples(path: Path) -> list[dict[str, Any]]:
             row = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON on line {line_number}: {exc}") from exc
+
         messages = row.get("messages") if isinstance(row, dict) else None
         if not isinstance(messages, list):
             rejected += 1
             continue
+
         cleaned = []
         for message in messages:
             if not isinstance(message, dict):
@@ -55,11 +61,13 @@ def load_examples(path: Path) -> list[dict[str, Any]]:
             role, content = message.get("role"), message.get("content")
             if role in {"system", "user", "assistant"} and isinstance(content, str) and content.strip():
                 cleaned.append({"role": role, "content": content.strip()})
+
         users = [message for message in cleaned if message["role"] == "user"]
         assistants = [message for message in cleaned if message["role"] == "assistant"]
         if not users or not assistants or cleaned[-1]["role"] != "assistant":
             rejected += 1
             continue
+
         prompt = [message for message in cleaned if message["role"] in {"system", "user"}]
         answer = assistants[-1]
         canonical = json.dumps(
@@ -72,7 +80,10 @@ def load_examples(path: Path) -> list[dict[str, Any]]:
             rejected += 1
             continue
         seen.add(digest)
-        prompt_text = next(message["content"] for message in reversed(prompt) if message["role"] == "user")
+
+        prompt_text = next(
+            message["content"] for message in reversed(prompt) if message["role"] == "user"
+        )
         group = hashlib.sha256(prompt_text.strip().encode("utf-8")).hexdigest()
         examples.append({"prompt": prompt, "answer": answer, "group": group})
 
@@ -88,15 +99,18 @@ def split_by_prompt(examples: list[dict[str, Any]], seed: int):
         groups[example["group"]].append(
             {"prompt": example["prompt"], "answer": example["answer"]}
         )
+
     keys = list(groups)
     if len(keys) < 10:
         raise ValueError("Need at least 10 distinct prompts for train/validation/test splits.")
+
     random.Random(seed).shuffle(keys)
     test_count = max(1, round(len(keys) * 0.10))
     validation_count = max(1, round(len(keys) * 0.10))
     test_keys = set(keys[:test_count])
     validation_keys = set(keys[test_count:test_count + validation_count])
     train_keys = set(keys[test_count + validation_count:])
+
     flatten = lambda selected: [item for key in selected for item in groups[key]]
     train_rows = flatten(train_keys)
     validation_rows = flatten(validation_keys)
@@ -110,13 +124,14 @@ def tokenize_rows(rows, tokenizer, max_length: int):
     from datasets import Dataset
 
     prepared = []
-    for index, row in enumerate(rows):
+    for row in rows:
         prompt_text = tokenizer.apply_chat_template(
             row["prompt"], tokenize=False, add_generation_prompt=True
         )
-        full_messages = row["prompt"] + [row["answer"]]
         full_text = tokenizer.apply_chat_template(
-            full_messages, tokenize=False, add_generation_prompt=False
+            row["prompt"] + [row["answer"]],
+            tokenize=False,
+            add_generation_prompt=False
         )
         prompt_ids = tokenizer(
             prompt_text, add_special_tokens=False, truncation=True,
@@ -126,12 +141,14 @@ def tokenize_rows(rows, tokenizer, max_length: int):
             full_text, add_special_tokens=False, truncation=True,
             max_length=max_length
         )["input_ids"]
-        # Mask the prompt so the loss is computed only on the teacher-approved answer.
+
         prefix_length = 0
         for left, right in zip(prompt_ids, full_ids):
             if left != right:
                 break
             prefix_length += 1
+
+        # Loss is applied only to the teacher-approved assistant completion.
         if prefix_length < 8 or prefix_length >= len(full_ids):
             continue
         labels = [-100] * prefix_length + full_ids[prefix_length:]
@@ -140,8 +157,9 @@ def tokenize_rows(rows, tokenizer, max_length: int):
             "attention_mask": [1] * len(full_ids),
             "labels": labels,
         })
+
     if not prepared:
-        raise ValueError("No examples remained after chat-template/tokenization validation.")
+        raise ValueError("No usable examples remained after tokenization.")
     return Dataset.from_list(prepared)
 
 
@@ -152,18 +170,41 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     import torch
+
+    world_size = int(os.environ.get("WORLD_SIZE", "1"))
+    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    available_gpus = torch.cuda.device_count()
+
     if not torch.cuda.is_available():
-        raise RuntimeError("No GPU detected. Select a GPU runtime in Kaggle/Colab; no local CPU training.")
-    gpu = torch.cuda.get_device_properties(0)
-    gpu_gb = gpu.total_memory / (1024 ** 3)
-    print(f"GPU: {gpu.name} · {gpu_gb:.1f} GB")
-    if gpu_gb < args.min_gpu_gb:
+        raise RuntimeError("No GPU detected. Run this notebook with Kaggle Accelerator = T4 x2.")
+    if world_size < args.min_gpus or available_gpus < args.min_gpus:
         raise RuntimeError(
-            f"Gemma 2B LoRA needs approximately {args.min_gpu_gb:.0f} GB VRAM for this setup; "
-            f"this GPU has {gpu_gb:.1f} GB. Stop rather than silently falling back to CPU."
+            f"This Mistral 7B setup needs {args.min_gpus} distributed GPUs. "
+            f"Detected WORLD_SIZE={world_size}, visible GPUs={available_gpus}. "
+            "Choose Kaggle's T4 x2 accelerator; the two 16 GB cards are sharded, not combined as one GPU."
         )
 
+    torch.cuda.set_device(local_rank)
+    gpu_details = []
+    for index in range(args.min_gpus):
+        props = torch.cuda.get_device_properties(index)
+        memory_gb = props.total_memory / (1024 ** 3)
+        gpu_details.append({"name": props.name, "memory_gb": round(memory_gb, 2)})
+        if memory_gb < args.min_gpu_gb:
+            raise RuntimeError(
+                f"GPU {index} has {memory_gb:.1f} GB; this run requires at least "
+                f"{args.min_gpu_gb:.1f} GB on each GPU."
+            )
+
+    print("Distributed GPUs:", json.dumps(gpu_details, ensure_ascii=False))
+    print("Training mode: FSDP2 sharded LoRA; base weights are frozen and LoRA weights are trainable.")
+
+    # FSDP2 loads the checkpoint once on rank 0, then broadcasts/shards it.
+    os.environ["ACCELERATE_USE_FSDP"] = "true"
+    os.environ["FSDP_CPU_RAM_EFFICIENT_LOADING"] = "true"
+
     from datasets import Dataset
+    from peft import LoraConfig, TaskType, get_peft_model
     from transformers import (
         AutoModelForCausalLM,
         AutoTokenizer,
@@ -171,11 +212,8 @@ def main() -> None:
         Trainer,
         TrainingArguments,
     )
-    from peft import LoraConfig, TaskType, get_peft_model
 
-    token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
-    print("Hugging Face token:", "provided" if token else "not provided (Gemma access may be denied)")
-    tokenizer = AutoTokenizer.from_pretrained(args.model, token=token)
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -188,22 +226,17 @@ def main() -> None:
     train_data = tokenize_rows(train_rows, tokenizer, args.max_length)
     validation_data = tokenize_rows(validation_rows, tokenizer, args.max_length)
     test_data = tokenize_rows(test_rows, tokenizer, args.max_length)
-    print(
-        "Tokenized split: "
-        f"train={len(train_data)}, validation={len(validation_data)}, test={len(test_data)}"
-    )
 
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
         torch_dtype=torch.float16,
         low_cpu_mem_usage=True,
-        token=token,
+        use_safetensors=True,
+        attn_implementation="sdpa",
     )
     model.config.use_cache = False
-    model.gradient_checkpointing_enable()
-    model.enable_input_require_grads()
 
-    # Cloudflare-compatible adapter: Gemma base, q_proj/v_proj, rank <= 8, no quantization.
+    # Cloudflare-compatible adapter: Mistral base, rank 8, no quantization.
     lora_config = LoraConfig(
         r=8,
         lora_alpha=16,
@@ -214,12 +247,13 @@ def main() -> None:
     )
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
+
     total_parameters = sum(parameter.numel() for parameter in model.parameters())
     trainable_parameters = sum(
         parameter.numel() for parameter in model.parameters() if parameter.requires_grad
     )
     if not 0 < trainable_parameters < total_parameters:
-        raise RuntimeError("LoRA parameter check failed; refusing to start invalid training.")
+        raise RuntimeError("LoRA parameter check failed; refusing to start training.")
 
     collator = DataCollatorForSeq2Seq(
         tokenizer=tokenizer,
@@ -227,6 +261,18 @@ def main() -> None:
         label_pad_token_id=-100,
         pad_to_multiple_of=8,
     )
+
+    fsdp_config = {
+        "version": 2,
+        "reshard_after_forward": True,
+        "cpu_offload": False,
+        "activation_checkpointing": True,
+        "cpu_ram_efficient_loading": True,
+        "auto_wrap_policy": "TRANSFORMER_BASED_WRAP",
+        "transformer_layer_cls_to_wrap": ["MistralDecoderLayer"],
+        "state_dict_type": "FULL_STATE_DICT",
+    }
+
     training_args = TrainingArguments(
         output_dir=str(output_dir / "checkpoints"),
         per_device_train_batch_size=1,
@@ -237,7 +283,7 @@ def main() -> None:
         warmup_ratio=0.05,
         weight_decay=0.01,
         fp16=True,
-        gradient_checkpointing=True,
+        gradient_checkpointing=False,
         optim="adamw_torch",
         logging_steps=5,
         eval_strategy="epoch",
@@ -250,7 +296,11 @@ def main() -> None:
         seed=args.seed,
         data_seed=args.seed,
         remove_unused_columns=False,
+        fsdp=True,
+        fsdp_config=fsdp_config,
+        ddp_find_unused_parameters=False,
     )
+
     trainer = Trainer(
         model=model,
         args=training_args,
@@ -258,57 +308,67 @@ def main() -> None:
         eval_dataset=validation_data,
         data_collator=collator,
     )
+
     trainer.train()
     test_metrics = trainer.evaluate(test_data, metric_key_prefix="test")
 
     adapter_dir = output_dir / "cloudflare_adapter"
-    adapter_dir.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(adapter_dir, safe_serialization=True)
-    tokenizer.save_pretrained(output_dir / "tokenizer")
+    if trainer.is_world_process_zero():
+        adapter_dir.mkdir(parents=True, exist_ok=True)
+    trainer.accelerator.wait_for_everyone()
+    trainer.save_model(str(adapter_dir))
+    trainer.accelerator.wait_for_everyone()
 
-    config_path = adapter_dir / "adapter_config.json"
-    config = json.loads(config_path.read_text(encoding="utf-8"))
-    config["model_type"] = "gemma"
-    config["base_model_name_or_path"] = args.model
-    config["target_modules"] = ["q_proj", "v_proj"]
-    config["r"] = 8
-    config_path.write_text(
-        json.dumps(config, ensure_ascii=False, indent=2),
-        encoding="utf-8"
-    )
+    if trainer.is_world_process_zero():
+        tokenizer.save_pretrained(output_dir / "tokenizer")
+        config_path = adapter_dir / "adapter_config.json"
+        weights_path = adapter_dir / "adapter_model.safetensors"
+        if not config_path.exists() or not weights_path.exists():
+            raise RuntimeError(
+                "FSDP/PEFT export did not produce adapter_config.json and adapter_model.safetensors."
+            )
 
-    weights_path = adapter_dir / "adapter_model.safetensors"
-    if not weights_path.exists():
-        raise RuntimeError("PEFT did not produce adapter_model.safetensors.")
-    if weights_path.stat().st_size >= 300 * 1024 * 1024:
-        raise RuntimeError("Adapter exceeds Cloudflare's 300 MB upload limit.")
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        config["model_type"] = "mistral"
+        config["base_model_name_or_path"] = args.model
+        config["target_modules"] = ["q_proj", "v_proj"]
+        config["r"] = 8
+        config_path.write_text(
+            json.dumps(config, ensure_ascii=False, indent=2),
+            encoding="utf-8"
+        )
 
-    report = {
-        "base_model": args.model,
-        "runtime_model": "@cf/google/gemma-2b-it-lora",
-        "method": "LoRA",
-        "full_base_weights_updated": False,
-        "adapter_rank": 8,
-        "target_modules": ["q_proj", "v_proj"],
-        "examples_total": len(examples),
-        "train_examples": len(train_data),
-        "validation_examples": len(validation_data),
-        "test_examples": len(test_data),
-        "trainable_parameters": int(trainable_parameters),
-        "total_parameters": int(total_parameters),
-        "adapter_bytes": weights_path.stat().st_size,
-        "test_metrics": {
-            key: float(value) for key, value in test_metrics.items()
-            if isinstance(value, (int, float))
-        },
-        "warning": "Test loss alone is not proof of broad skill improvement. Test on unseen coding and psychology tasks."
-    }
-    (output_dir / "training-report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2),
-        encoding="utf-8"
-    )
-    print(json.dumps(report, ensure_ascii=False, indent=2))
-    print(f"Cloudflare adapter ready: {adapter_dir.resolve()}")
+        adapter_bytes = weights_path.stat().st_size
+        if adapter_bytes >= 300 * 1024 * 1024:
+            raise RuntimeError("Adapter exceeds Cloudflare's 300 MB upload limit.")
+
+        report = {
+            "base_model": args.model,
+            "runtime_model": RUNTIME_MODEL,
+            "method": "LoRA with FSDP2 distributed across two GPUs",
+            "full_base_weights_updated": False,
+            "adapter_rank": 8,
+            "target_modules": ["q_proj", "v_proj"],
+            "examples_total": len(examples),
+            "train_examples": len(train_data),
+            "validation_examples": len(validation_data),
+            "test_examples": len(test_data),
+            "gpu_devices": gpu_details,
+            "trainable_parameters": int(trainable_parameters),
+            "total_parameters": int(total_parameters),
+            "adapter_bytes": adapter_bytes,
+            "test_metrics": {
+                key: float(value) for key, value in test_metrics.items()
+                if isinstance(value, (int, float))
+            },
+            "warning": "Test loss alone does not prove broad skill improvement. Test unseen coding and psychology questions."
+        }
+        (output_dir / "training-report.json").write_text(
+            json.dumps(report, ensure_ascii=False, indent=2),
+            encoding="utf-8"
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print(f"Cloudflare adapter ready: {adapter_dir.resolve()}")
 
 
 if __name__ == "__main__":
