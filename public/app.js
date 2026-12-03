@@ -144,7 +144,7 @@ async function importQuestionBank(){
  try{
   const text=await file.text();let rows=[];const lower=file.name.toLowerCase();
   if(lower.endsWith(".csv"))rows=parseCsvRows(text);
-  else if(lower.endsWith(".txt"))rows=text.split(/\n\s*\n/).map(prompt=>({prompt:prompt.trim()})).filter(row=>row.prompt);
+  else if(lower.endsWith(".txt")){const groups=text.split(/\n\s*\n/).filter(part=>part.trim());rows=(groups.length>1?groups: text.split(/\r?\n/).filter(line=>line.trim())).map(prompt=>({prompt:prompt.trim()}))}
   else if(lower.endsWith(".jsonl"))rows=text.split(/\r?\n/).filter(line=>line.trim()).map(line=>JSON.parse(line));
   else{const parsed=JSON.parse(text);rows=Array.isArray(parsed)?parsed:(Array.isArray(parsed.questions)?parsed.questions:Array.isArray(parsed.items)?parsed.items:[])}
   const questions=rows.map(normalizeImportedQuestion).filter(Boolean);
@@ -174,7 +174,7 @@ async function trainBuiltInBank(){
  const button=$("autoTrainBank");button.disabled=true;$("batchStatus").textContent="جاري تحميل بنك الأكاديمية...";
  try{const response=await fetch(api+"/api/challenges");const data=await response.json();if(!response.ok)throw Error(data.error||"تعذر تحميل البنك");await runAutoBatch(data.questions||[],"بنك الأكاديمية")}catch(error){$("batchStatus").textContent="تعذر بدء التدريب: "+error.message;button.disabled=false}
 }
-async function trainImportedBank(){const local=await localQuestions();let cloud=[];try{const response=await fetch(api+"/api/questions");if(response.ok){const data=await response.json();cloud=Array.isArray(data.questions)?data.questions:[]}}catch{}const seen=new Set(),questions=[];for(const item of [...local,...cloud]){const key=String(item.id||item.prompt||"");if(key&&!seen.has(key)){seen.add(key);questions.push(item)}}if(!questions.length){$("batchStatus").textContent="استورد بنك أسئلة أولاً أو أضف أسئلة محفوظة.";return}for(const question of questions){if(question.id!=null)await localQuestionSave(question)}await refreshStats();await runAutoBatch(questions,"بنكك المستورد")}
+async function trainImportedBank(){const local=await localQuestions();let cloud=[];try{const response=await fetch(api+"/api/questions");if(response.ok){const data=await response.json();cloud=Array.isArray(data.questions)?data.questions:[]}}catch{}const seen=new Set(),questions=[];for(const item of [...local,...cloud]){const key=String(item.topic||"programming")+"::"+String(item.prompt||"").trim().toLowerCase();if(item.prompt&& !seen.has(key)){seen.add(key);questions.push(item)}}if(!questions.length){$("batchStatus").textContent="استورد بنك أسئلة أولاً أو أضف أسئلة محفوظة.";return}for(const question of questions){if(question.id!=null)await localQuestionSave(question)}await refreshStats();await runAutoBatch(questions,"بنكك المستورد")}
 $("autoTrainBank")?.addEventListener("click",trainBuiltInBank);
 $("autoTrainImported")?.addEventListener("click",trainImportedBank);
 $("importQuestionBank")?.addEventListener("click",importQuestionBank);
