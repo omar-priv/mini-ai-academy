@@ -5,58 +5,58 @@ Arabic-first cloud learning lab for software engineering and evidence-based psyc
 ## Training design
 
 - 500 advanced challenges: exactly 250 programming/software-engineering and 250 psychology.
-- Cloudflare Workers AI keeps the existing Gemma 4 / GLM / Qwen models as cloud teachers and reviewers.
-- The teacher correction panel supports another practice attempt and human-approved answer collection. Previously saved browser examples remain available in a review queue; you can load them, verify/correct the answer, and approve them instead of discarding old work.
-- Training data is exported separately as JSONL; practice and teacher feedback do not themselves change any model weights.
-- The recommended trainable student is Google Gemma 2B Instruct with a small LoRA adapter.
-- Once trained and uploaded, the student runs on Cloudflare through `@cf/google/gemma-2b-it-lora`. The existing teacher models stay unchanged.
+- Cloudflare Workers AI keeps the existing cloud teacher models.
+- The teacher correction panel supports another practice attempt and human-approved answer collection. Previously saved browser examples remain available in a review queue.
+- Training data is exported separately as JSONL; practice and teacher feedback do not themselves change model weights.
+- The trainable student target is **Mistral 7B Instruct v0.2 + LoRA**.
+- After the adapter is trained and uploaded, the student runs on Cloudflare through `@cf/mistral/mistral-7b-instruct-v0.2-lora`.
 
-## Why this model?
+## Why Mistral 7B?
 
-Cloudflare documents a dedicated Gemma 2B LoRA inference model and supports custom LoRA uploads. This provides a direct path from a free external GPU training session to the existing Workers AI runtime, without running a separate paid inference server.
+The previous Gemma 2B LoRA runtime `@cf/google/gemma-2b-it-lora` was deprecated by Cloudflare on November 20, 2026. The active compatible general-purpose LoRA runtime in the current Cloudflare catalogue is Mistral 7B Instruct v0.2 LoRA. The training adapter is based on the matching public Hugging Face checkpoint `mistralai/Mistral-7B-Instruct-v0.2` (Apache 2.0).
 
-Cloudflare currently documents adapter constraints including unquantized base training, rank up to 32, adapter files below 300 MB, and exact filenames `adapter_config.json` and `adapter_model.safetensors`. This project trains rank-8 Gemma adapters with q_proj/v_proj modules and checks the exported file size.
+Cloudflare's LoRA feature accepts adapter files named exactly `adapter_config.json` and `adapter_model.safetensors`, requires a non-quantized base, accepts rank up to 32, and limits the adapter weights file to less than 300 MB. This project uses rank 8 and `q_proj` / `v_proj`.
 
-## What changes the model?
+## What actually updates weights?
 
-1. A cloud teacher answers and reviews a challenge.
-2. A human enters the corrected answer and explicitly approves it.
-3. The Academy exports only approved prompt/answer examples.
-4. A GPU notebook runs LoRA training against `google/gemma-2-2b-it`.
-5. The training produces real adapter weights.
-6. The adapter is uploaded to Cloudflare and its fine-tune ID is set as the Worker variable `STUDENT_LORA_ID`.
-7. When that variable is set, the Worker automatically routes the student role to `@cf/google/gemma-2b-it-lora`. Teacher A and B remain on their existing configured models.
+1. A Cloudflare teacher answers and reviews a challenge.
+2. A human enters and approves a corrected reference answer.
+3. The Academy exports approved prompt/answer pairs as JSONL.
+4. A Kaggle GPU notebook runs LoRA fine-tuning against Mistral 7B using two T4 GPUs and FSDP2.
+5. The run produces real LoRA weight tensors and a training report.
+6. Upload the adapter to Cloudflare and set the fine-tune ID in Worker variable `STUDENT_LORA_ID`.
+7. With that variable set, only the student role routes to the trained Mistral LoRA model; existing teacher models are unchanged.
 
-LoRA updates a small set of adapter weights while preserving the base model. It is not a full update of every Gemma parameter, but it is real fine-tuning and the adapter can be merged or used with its matching base model. Full fine-tuning is not suitable for the free GPU and memory limits targeted here.
+LoRA changes adapter weights, not every original Mistral parameter. It is real fine-tuning, but not full-model fine-tuning.
 
-## Train for free when GPU access is available
+## Free training workflow
 
-1. Accept Google's Gemma terms on Hugging Face for `google/gemma-2-2b-it` and create a read-only Hugging Face token. This is a free access credential, not a payment method.
-2. Add that token to Kaggle Notebook Secrets as `HF_TOKEN`.
-3. Download an approved JSONL file from the Academy and attach it as a Kaggle Notebook input.
-4. Open `training/kaggle_gemma2_lora.ipynb`, select GPU in Kaggle Settings, and run the notebook cells.
-5. Download the generated adapter ZIP from Kaggle notebook outputs.
-6. On Windows, run `training/upload_to_cloudflare.ps1` after installing/login to Wrangler.
-7. Set Worker variable `STUDENT_LORA_ID` to the fine-tune ID printed by Wrangler. Leave the existing teacher model variables unchanged.
+1. In the Academy, approve corrected examples and download `mini-ai-academy-training.jsonl`.
+2. Open `training/kaggle_mistral7b_lora.ipynb` in Kaggle.
+3. Select **T4 x2** in notebook settings and add the JSONL file as an input.
+4. Run the notebook cells. It uses FSDP2 to shard the model across the two GPUs.
+5. Download the adapter ZIP and run `training/upload_to_cloudflare.ps1` on Windows.
+6. Set `STUDENT_LORA_ID` in Cloudflare Worker variables, then redeploy.
 
-Kaggle documents a free P100 GPU option, but availability can be queued or limited. No free GPU runtime is guaranteed every day. The training notebook never falls back to CPU silently.
+Kaggle announced that P100 was retired on September 15, 2026, and T4 x2 remains the accelerator option. The two 16GB GPU memories are distributed by FSDP2; they are not a single 32GB GPU. Free GPU availability and quotas are not guaranteed, and the 7B training run may still encounter memory limits.
 
-## Data rules
+## Dataset quality
 
-- Start with at least 20 distinct human-approved examples; more diverse approved examples are better.
-- The trainer deduplicates examples and keeps identical prompts together when splitting train/validation/test.
-- It trains only on the training partition and reports a held-out test loss.
-- A separate unseen benchmark is still needed to check whether coding and psychology performance really improved.
-- Do not train on teacher scores alone, raw wrong student answers, or unverified medical/psychological diagnoses.
+- Do not accept an AI teacher score as proof of correctness. Human approval is required.
+- Programming examples should be checked by executable tests where possible.
+- Psychology examples should be evidence-aware and must not train on unsupported diagnoses.
+- The trainer deduplicates examples and groups identical prompts in the same train/validation/test partition.
+- The test split is never used for gradient updates. Add additional unseen benchmark questions before claiming an improvement.
+- More repeated examples are not automatically better; new, correct, diverse data matters more.
 
 ## Storage
 
-The browser stores local examples/questions in IndexedDB. If you want central storage across devices, create a Cloudflare D1 database, bind it as `DB`, and apply `migrations/0001_training.sql`. Until then, export approved examples before clearing browser data.
+The browser stores examples and custom questions in IndexedDB. For durable shared storage, create a Cloudflare D1 database, bind it as `DB`, and apply `migrations/0001_training.sql`. Until then, export approved examples before clearing browser data or switching devices.
 
-## Current cloud model settings
+## Existing inference models
 
-The existing student/reviewer IDs remain configured as they were. The trained Gemma student activates only when `STUDENT_LORA_ID` is present; the current student setting is otherwise used as the fallback.
+Current cloud teacher model variables remain as configured in `wrangler.toml`. The trained Mistral LoRA student is activated only when `STUDENT_LORA_ID` is set; before that the existing student model remains the fallback.
 
-## Deployment and security
+## Security and cost
 
-Deploy the latest `main` branch from Cloudflare Workers Builds and verify `/api/health`. The experimental Worker remains publicly reachable; anyone with the URL can make calls that consume your Workers AI quota. Do not share it publicly without authentication and rate limiting.
+The experimental Worker is publicly accessible. Anyone with its URL can trigger inference and consume the account's Workers AI allocation. Keep it private or add authentication and rate limits before public sharing. No paid GPU is enabled by this project.
