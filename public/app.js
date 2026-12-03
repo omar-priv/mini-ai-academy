@@ -62,6 +62,12 @@ async function eventData(e){
   $("state").textContent="مكتملة";$("live").textContent="DONE";
   document.querySelectorAll(".agent").forEach(el=>el.classList.remove("active"));return
  }
+ if(e.type==="partial"){
+  try{await localSave(e.example);await refreshStats();log("حفظ محاولة جزئية","حُفظت الإجابات المتوفرة رغم فشل أحد النماذج. تُراجع لاحقاً ولا تدخل التدريب تلقائياً.");
+   $("saveStatus").textContent="انحفظت المحاولة الجزئية تلقائياً للمراجعة؛ لم تدخل بيانات تدريب لأن المعلم لم يكمل التحقق.";
+  }catch(error){$("saveStatus").textContent="تعذر حفظ المحاولة الجزئية: "+error.message}
+  return
+ }
  if(e.type==="error"){
   lastExample=null;if($("correctionPanel"))$("correctionPanel").hidden=true;log("خطأ",e.message);$("state").textContent="فشلت الجلسة";
   $("save").disabled=true;$("saveStatus").textContent="الجلسة لم تكتمل؛ لم يتم اعتماد أو حفظ مثال. السبب: "+e.message;
@@ -156,9 +162,9 @@ async function runAutoBatch(questions,label){
  try{for(let index=0;index<questions.length;index++){
   while(batchState?.paused&&!batchState.stop)await new Promise(resolve=>setTimeout(resolve,250));if(!batchState||batchState.stop)break;
   const question=questions[index];$("batchStatus").textContent="السؤال "+(index+1)+" / "+questions.length+" · "+label;
-  const result=await start(false,question);if(result){completed++;if(makeTrainingRecord(result))verified++}else failed++;
+  const result=await start(false,question);if(result){completed++;if(makeTrainingRecord(result))verified++;batchState.failStreak=0}else{failed++;batchState.failStreak=(batchState.failStreak||0)+1}
   $("batchProgress").value=index+1;$("batchStatus").textContent="التقدم "+(index+1)+" / "+questions.length+" · محفوظ "+completed+" · صالح للتدريب "+verified+" · فشل "+failed;
-  await refreshStats();if(batchState?.stop)break;await new Promise(resolve=>setTimeout(resolve,650));
+  await refreshStats();if(batchState?.stop)break;if(batchState.failStreak>=3){batchState.paused=true;$("batchPause").textContent="استئناف التدريب";$("batchStatus").textContent="توقّف مؤقتاً بعد 3 إخفاقات متتالية لتجنب استهلاك الحصة. افحص الاتصال أو الحصة ثم استأنف.";log("إيقاف وقائي","3 أسئلة متتالية فشلت؛ التدريب متوقف حتى تستأنف.");}await new Promise(resolve=>setTimeout(resolve,650));
  }}finally{
   const stopped=!!batchState?.stop;batchState=null;$("autoTrainBank").disabled=$("autoTrainImported").disabled=false;$("batchPause").disabled=$("batchStop").disabled=true;$("batchPause").textContent="إيقاف مؤقت";
   $("batchStatus").textContent=(stopped?"أُوقف التدريب":"انتهى التدريب")+" · مكتمل "+completed+" · صالح للتدريب "+verified+" · فشل "+failed+" من "+questions.length+". كل محاولة مكتملة محفوظة تلقائياً.";await refreshStats();
