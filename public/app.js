@@ -28,6 +28,7 @@ async function eventData(e){
   if(meta)meta.textContent=(e.difficulty||"").toUpperCase()+" · "+(e.topic||"")+(e.challengeId?" · "+e.challengeId:"");
   log("التحدي",e.text);return
  }
+ if(e.type==="research"){log("بحث خارجي","تم العثور على "+e.count+" مقتطفات بحث. المعلم يراجعها كمعلومات غير موثوقة.");return}
  if(e.type==="modelFallback"){
   log("تحويل تلقائي",e.label+" · تعذّر "+e.from+"، انتقلنا إلى "+e.to);
   $("saveStatus").textContent="تم تجاوز تعثّر نموذج تلقائياً. النموذج البديل: "+e.to;
@@ -87,7 +88,7 @@ async function start(auto,questionOverride=null){
  timer=setInterval(()=>{const n=Math.floor((Date.now()-startAt)/1000);$("elapsed").textContent=String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")},1000);
  log("النظام",batchState?.running?"بدأت جلسة من التدريب التلقائي":"بدأت الجلسة");
  try{
-  const payload={prompt,topic:question.topic||$("topic").value,difficulty:question.difficulty||$("difficulty").value,autoGenerate:auto,questionId:question.id||null,rubric:question.rubric||"",providedAnswer:question.referenceAnswer||""};
+  const payload={prompt,topic:question.topic||$("topic").value,difficulty:question.difficulty||$("difficulty").value,autoGenerate:auto,questionId:question.id||null,rubric:question.rubric||"",providedAnswer:question.referenceAnswer||"",research:$("teacherWebSearch")?.checked===true};
   const r=await fetch(api+"/api/arena",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
   if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||"HTTP "+r.status)}
   const reader=r.body.getReader(),dec=new TextDecoder();let buf="";
