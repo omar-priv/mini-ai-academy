@@ -212,7 +212,7 @@ async function saveExample(env, example, status = "auto-collected") {
   return { saved: true, trainingReady: !!record, localOnly: false };
 }
 function stripSearchMarkup(value) {
-  return String(value || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, String.fromCharCode(34)).replace(/&#39;/g, String.fromCharCode(39)).replace(/\\s+/g, " ").trim();
+  return String(value || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, String.fromCharCode(34)).replace(/&#39;/g, String.fromCharCode(39)).replace(/\s+/g, " ").trim();
 }
 async function searchTeacherWeb(prompt) {
   const query = String(prompt || "").replace(/\\s+/g, " ").slice(0, 240);
@@ -221,8 +221,8 @@ async function searchTeacherWeb(prompt) {
     const response = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), { headers: { "Accept": "text/html", "User-Agent": "Mozilla/5.0 Mini-Academy/1.0" } });
     if (!response.ok) return [];
     const html = (await response.text()).slice(0, 200000);
-    const anchors = [...html.matchAll(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/gi)];
-    const snippets = [...html.matchAll(/<(?:a|div)[^>]*class="result__snippet"[^>]*>([\\s\\S]*?)<\\/(?:a|div)>/gi)];
+    const anchors = [...html.matchAll(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
+    const snippets = [...html.matchAll(/<(?:a|div)[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|div)>/gi)];
     return anchors.slice(0, 4).map((match, index) => {
       let url = match[1];
       try { const parsed = new URL(url, "https://duckduckgo.com"); url = parsed.searchParams.get("uddg") || parsed.href; } catch {}
