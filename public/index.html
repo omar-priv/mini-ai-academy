@@ -177,6 +177,8 @@
     <div class="dataset-actions"><button id="exportTraining" class="button button-primary">تنزيل بيانات التدريب المعتمدة</button></div>
     <div class="custom-question-form">
       <h3>إضافة سؤال جديد للبنك</h3>
+      <div class="saved-example-picker"><label for="savedExamplePicker">مراجعة مثال قديم محفوظ</label><select id="savedExamplePicker"><option value="">اختر محاولة سابقة...</option></select><button id="loadSavedExample" class="button button-outline">مراجعة المثال</button></div>
+      <div class="saved-question-picker"><label for="savedQuestionPicker">أسئلتي المخصصة المحفوظة</label><select id="savedQuestionPicker"><option value="">اختر سؤالاً محفوظاً...</option></select><button id="loadSavedQuestion" class="button button-outline">استخدام السؤال</button></div>
       <div class="launch-fields">
         <div class="field"><label for="customTopic">المجال</label><select id="customTopic"><option value="programming">برمجة</option><option value="psychology">علم النفس</option></select></div>
         <div class="field"><label for="customDifficulty">الصعوبة</label><select id="customDifficulty"><option value="hard">متقدم</option><option value="expert" selected>خبير</option></select></div>
@@ -190,7 +192,7 @@
 
   <footer class="footer">
     <span>MINI AI ACADEMY</span>
-    <span>نسخة <b>1.4.0</b> · التدريب الفعلي عبر GPU خارجي</span>
+    <span>نسخة <b>1.4.0</b> · تدريب Gemma 2B LoRA وربطه بـCloudflare</span>
   </footer>
 </main>
 
