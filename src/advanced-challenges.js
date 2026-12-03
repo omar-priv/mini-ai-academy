@@ -392,6 +392,11 @@ const CHALLENGES = [
 
 export const ADVANCED_CHALLENGE_COUNT = CHALLENGES.length;
 
+export function getAdvancedChallenges(topic = null) {
+  const selected = topic ? CHALLENGES.filter(item => item.topic === topic) : CHALLENGES;
+  return selected.map(item => ({ ...item }));
+}
+
 export function chooseAdvancedChallenge(topic = "programming", difficulty = "expert") {
   const topicMatches = CHALLENGES.filter(item => item.topic === topic);
   const pool = topicMatches.length ? topicMatches : CHALLENGES;
