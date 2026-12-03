@@ -109,6 +109,74 @@ async function runExtraTraining(){if(!lastExample)return;const feedback=$("teach
 async function approveTrainingExample(){if(!lastExample)return;const answer=$("teacherAnswer").value.trim(),feedback=$("teacherFeedback").value.trim();if(answer.length<10){$("correctionStatus").textContent="اكتب إجابة مرجعية كاملة قبل الاعتماد.";return}lastExample.teacherCorrection={feedback,answer,approved:true,approvedAt:new Date().toISOString()};lastExample.trainingApproved=true;lastExample.id=lastExample.id||("human-"+Date.now()+"-"+Math.random().toString(36).slice(2));try{await localSave(lastExample);let cloud="";try{const r=await fetch(api+"/api/examples",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(lastExample)});const d=await r.json().catch(()=>({}));if(r.ok)cloud=d.trainingReady?" وحُفظت نسخة سحابية جاهزة للتدريب.":" والحفظ السحابي اكتمل.";else cloud=" قاعدة D1 غير مربوطة؛ بقيت النسخة محلياً."}catch{cloud=" تعذر الحفظ السحابي؛ بقيت النسخة محلياً."}$("correctionStatus").textContent="اعتمدت الإجابة بشرياً وحُفظت محلياً لبيانات التدريب."+cloud;$("approveTraining").disabled=true;await refreshStats()}catch(error){$("correctionStatus").textContent="فشل الحفظ المحلي: "+error.message}}
 async function exportTrainingData(){try{const rows=await localAll(),records=rows.map(makeTrainingRecord).filter(Boolean),seen=new Set(),unique=[];for(const item of records){const key=JSON.stringify(item.messages);if(!seen.has(key)){seen.add(key);unique.push(item)}}try{const r=await fetch(api+"/api/training/export");if(r.ok){const raw=await r.text();for(const line of raw.split(/\r?\n/)){if(!line.trim())continue;try{const item=JSON.parse(line),key=JSON.stringify(item.messages);if(item.messages&&!seen.has(key)){seen.add(key);unique.push(item)}}catch{}}}}catch{}if(!unique.length){$("correctionStatus").textContent="ما في أمثلة معتمدة بعد. صحّح إجابة ثم اعتمدها أولاً.";return}download(unique,"mini-ai-academy-training.jsonl");$("correctionStatus").textContent="تم تصدير "+unique.length+" مثالاً معتمداً بصيغة SFT."}catch(error){$("correctionStatus").textContent="تعذر تصدير البيانات: "+error.message}}
 async function addCustomQuestion(){const question={topic:$("customTopic").value,difficulty:$("customDifficulty").value,prompt:$("customPrompt").value.trim(),referenceAnswer:$("customReference").value.trim(),rubric:$("customRubric").value.trim()};if(question.prompt.length<30||question.referenceAnswer.length<10||question.rubric.length<20){$("customQuestionStatus").textContent="أكمل السؤال والإجابة ومعيار التصحيح.";return}try{await localQuestionSave(question);let note="حُفظ السؤال بهذا المتصفح.";try{const r=await fetch(api+"/api/questions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(question)});if(r.ok)note="حُفظ السؤال محلياً وسحابياً.";else note+=" للحفظ السحابي اربط قاعدة D1 باسم DB."}catch{}$("customQuestionStatus").textContent=note;$("customPrompt").value="";$("customReference").value="";$("customRubric").value="";await refreshStats()}catch(error){$("customQuestionStatus").textContent="فشل الحفظ: "+error.message}}
+function parseCsvRows(text){
+ const lines=String(text||"").split(/\r?\n/).filter(line=>line.trim());
+ const parseLine=line=>{const out=[];let value="",quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&quoted&&line[i+1]==='"'){value+='"';i++}else if(ch==='"')quoted=!quoted;else if(ch===","&&!quoted){out.push(value.trim());value=""}else value+=ch}out.push(value.trim());return out};
+ if(lines.length<2)return [];
+ const headers=parseLine(lines.shift()).map(x=>x.toLowerCase());
+ return lines.map(line=>{const values=parseLine(line),row={};headers.forEach((header,index)=>row[header]=values[index]||"");return row});
+}
+function normalizeImportedQuestion(row,index){
+ if(typeof row==="string")row={prompt:row};
+ if(!row||typeof row!=="object")return null;
+ const prompt=String(row.prompt||row.question||row.text||row.problem||row.task||"").trim();
+ if(prompt.length<20)return null;
+ const rawTopic=String(row.topic||row.category||row.subject||$("customTopic")?.value||"programming").toLowerCase();
+ const topic=rawTopic.includes("psych")||rawTopic.includes("نفس")||rawTopic.includes("سلوك")?"psychology":"programming";
+ const rawDifficulty=String(row.difficulty||row.level||"expert").toLowerCase();
+ const difficulty=rawDifficulty.includes("hard")||rawDifficulty.includes("متقدم")?"hard":"expert";
+ return {id:"import-"+Date.now()+"-"+index+"-"+Math.random().toString(36).slice(2),source:"uploaded-bank",topic,difficulty,prompt,rubric:String(row.rubric||row.gradingRubric||"").trim(),referenceAnswer:String(row.referenceAnswer||row.answer||row.expected_answer||"").trim()};
+}
+async function importQuestionBank(){
+ const file=$("questionBankFile")?.files?.[0];if(!file){$("importStatus").textContent="اختَر ملف بنك الأسئلة أولاً.";return}
+ const button=$("importQuestionBank");button.disabled=true;$("importStatus").textContent="جاري قراءة الملف...";
+ try{
+  const text=await file.text();let rows=[];const lower=file.name.toLowerCase();
+  if(lower.endsWith(".csv"))rows=parseCsvRows(text);
+  else if(lower.endsWith(".txt"))rows=text.split(/\n\s*\n/).map(prompt=>({prompt:prompt.trim()})).filter(row=>row.prompt);
+  else if(lower.endsWith(".jsonl"))rows=text.split(/\r?\n/).filter(line=>line.trim()).map(line=>JSON.parse(line));
+  else{try{const parsed=JSON.parse(text);rows=Array.isArray(parsed)?parsed:(Array.isArray(parsed.questions)?parsed.questions:Array.isArray(parsed.items)?parsed.items:[])}catch{rows=text.split(/\r?\n/).filter(line=>line.trim()).map(prompt=>({prompt}))}}
+  const questions=rows.map(normalizeImportedQuestion).filter(Boolean);
+  if(!questions.length)throw Error("ما لقيت أسئلة واضحة. استخدم عمود prompt أو question أو نصاً يفصل بين الأسئلة بسطر فارغ.");
+  for(const question of questions)await localQuestionSave(question);
+  let cloud="";try{const response=await fetch(api+"/api/questions/bulk",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({questions})});const result=await response.json().catch(()=>({}));if(response.ok)cloud=result.localOnly?"":" وتم إرسالها لقاعدة البيانات السحابية.";else cloud=" (لم تُحفظ سحابياً؛ النسخة المحلية موجودة)."}catch{cloud=" (تعذر الاتصال بقاعدة البيانات؛ النسخة المحلية موجودة)."}
+  $("importStatus").textContent="استوردت "+questions.length+" سؤالاً وحفظتها تلقائياً."+cloud;
+  $("questionBankFile").value="";await refreshStats();
+ }catch(error){$("importStatus").textContent="فشل الاستيراد: "+error.message}
+ finally{button.disabled=false}
+}
+async function runAutoBatch(questions,label){
+ if(batchState?.running)return;
+ if(!Array.isArray(questions)||!questions.length){$("batchStatus").textContent="ما في أسئلة للتدريب. استورد ملفاً أو استخدم بنك الأكاديمية.";return}
+ batchState={running:true,paused:false,stop:false};let completed=0,failed=0,verified=0;
+ $("autoTrainBank").disabled=$("autoTrainImported").disabled=true;$("batchPause").disabled=$("batchStop").disabled=false;
+ $("batchProgress").max=questions.length;$("batchProgress").value=0;$("batchStatus").textContent="بدأ التدريب التلقائي: "+label+" · "+questions.length+" سؤالاً.";
+ try{
+  for(let index=0;index<questions.length;index++){
+   while(batchState?.paused&&!batchState.stop)await new Promise(resolve=>setTimeout(resolve,250));
+   if(!batchState||batchState.stop)break;
+   const question=questions[index];$("batchStatus").textContent="السؤال "+(index+1)+" / "+questions.length+" · "+label+" · "+completed+" مكتمل";
+   const result=await start(false,question);
+   if(result){completed++;if(makeTrainingRecord(result))verified++}else failed++;
+   $("batchProgress").value=index+1;
+   $("batchStatus").textContent="التقدم "+(index+1)+" / "+questions.length+" · محفوظ "+completed+" · صالح للتدريب "+verified+" · فشل "+failed;
+   await refreshStats();
+   if(batchState?.stop)break;
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+ }finally{
+  const stopped=!!batchState?.stop;batchState=null;
+  $("autoTrainBank").disabled=$("autoTrainImported").disabled=false;$("batchPause").disabled=$("batchStop").disabled=true;$("batchPause").textContent="إيقاف مؤقت";
+  $("batchStatus").textContent=(stopped?"أُوقف التدريب":"انتهى التدريب")+" · مكتمل "+completed+" · صالح للتدريب "+verified+" · فشل "+failed+" من "+questions.length+". كل محاولة مكتملة محفوظة تلقائياً.";await refreshStats();
+ }
+}
+async function trainBuiltInBank(){
+ const button=$("autoTrainBank");button.disabled=true;$("batchStatus").textContent="جاري تحميل بنك الأكاديمية...";
+ try{const response=await fetch(api+"/api/challenges");const data=await response.json();if(!response.ok)throw Error(data.error||"تعذر تحميل البنك");await runAutoBatch(data.questions||[],"بنك الأكاديمية")}catch(error){$("batchStatus").textContent="تعذر بدء التدريب: "+error.message;button.disabled=false}
+}
+async function trainImportedBank(){
+ const questions=await localQuestions();if(!questions.length){$("batchStatus").textContent="استورد بنك أسئلة أولاً أو أضف أسئلة محفوظة.";return}await runAutoBatch(questions,"بنكك المستورد")
+}
 $("teacherFeedback")?.addEventListener("input",refreshCorrectionButtons);$("teacherAnswer")?.addEventListener("input",refreshCorrectionButtons);
 $("extraTraining")?.addEventListener("click",runExtraTraining);$("approveTraining")?.addEventListener("click",approveTrainingExample);$("exportTraining")?.addEventListener("click",exportTrainingData);$("addCustomQuestion")?.addEventListener("click",addCustomQuestion);
 $("loadSavedExample")?.addEventListener("click",async()=>{const selected=$("savedExamplePicker").value;if(!selected)return;const rows=await localAll(),example=rows.find(row=>String(row.id)===String(selected));if(!example)return;lastExample=example;$("correctionPanel").hidden=false;const messages=Array.isArray(example.messages)?example.messages:[];const priorReview=messages.find(item=>item.role==="teacher_a_review")?.content||messages.find(item=>item.role==="teacher_b_review")?.content||"";const priorAnswer=example.teacherCorrection?.answer||messages.find(item=>item.role==="student_revised")?.content||messages.find(item=>item.role==="student_initial")?.content||"";$("teacherFeedback").value=example.teacherCorrection?.feedback||priorReview;$("teacherAnswer").value=priorAnswer;$("correctionStatus").textContent="هذا مثال محفوظ سابقاً. راجع إجابة الطالب وعدّل الإجابة المرجعية بنفسك قبل الاعتماد للتدريب.";$("approveTraining").disabled=$("teacherAnswer").value.trim().length<10;$("extraTraining").disabled=!($("teacherFeedback").value.trim()||$("teacherAnswer").value.trim());$("saveStatus").textContent="تم تحميل مثال سابق للمراجعة؛ لم نعدّل بياناته بعد.";$("correctionPanel").scrollIntoView({behavior:"smooth",block:"center"})});
