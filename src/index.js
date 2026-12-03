@@ -517,14 +517,36 @@ async function handle(request, env) {
     const rubric = String(question.rubric || "").trim();
     const topic = ["programming", "psychology"].includes(question.topic) ? question.topic : "programming";
     const difficulty = ["hard", "expert"].includes(question.difficulty) ? question.difficulty : "expert";
-    if (prompt.length < 30 || prompt.length > 8000 || referenceAnswer.length < 10 || rubric.length < 20) {
-      return json({ error: "السؤال أو الإجابة المرجعية أو معيار التصحيح قصير أو طويل بشكل غير مناسب." }, 400);
+    if (prompt.length < 20 || prompt.length > 8000 || referenceAnswer.length > 12000 || rubric.length > 5000) {
+      return json({ error: "السؤال قصير أو طويل بشكل غير مناسب." }, 400);
     }
     await schema(env);
     const id = crypto.randomUUID();
     await env.DB.prepare("INSERT INTO custom_questions(id,topic,difficulty,prompt,reference_answer,rubric) VALUES(?,?,?,?,?,?)")
       .bind(id, topic, difficulty, prompt, referenceAnswer, rubric).run();
     return json({ ok: true, id, database: true }, 201);
+  }
+
+  if (url.pathname === "/api/questions/bulk" && request.method === "POST") {
+    let body;
+    try { body = await request.json(); }
+    catch { return json({ error: "JSON غير صالح" }, 400); }
+    const questions = Array.isArray(body.questions) ? body.questions.slice(0, 1000) : [];
+    if (!questions.length) return json({ error: "ما وصل أي سؤال صالح." }, 400);
+    if (!env.DB) return json({ ok: true, saved: 0, localOnly: true, imported: questions.length });
+    await schema(env);
+    let saved = 0;
+    for (const question of questions) {
+      const prompt = String(question.prompt || "").trim().slice(0, 8000);
+      if (prompt.length < 20) continue;
+      const topic = ["programming", "psychology"].includes(question.topic) ? question.topic : "programming";
+      const difficulty = ["hard", "expert"].includes(question.difficulty) ? question.difficulty : "expert";
+      const id = String(question.id || crypto.randomUUID());
+      await env.DB.prepare("INSERT OR IGNORE INTO custom_questions(id,topic,difficulty,prompt,reference_answer,rubric) VALUES(?,?,?,?,?,?)")
+        .bind(id, topic, difficulty, prompt, String(question.referenceAnswer || ""), String(question.rubric || "")).run();
+      saved++;
+    }
+    return json({ ok: true, saved, imported: questions.length, localOnly: false }, 201);
   }
 
   if (url.pathname === "/api/training/status") {
