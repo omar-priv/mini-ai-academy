@@ -24,19 +24,27 @@ if (-not (Test-Path $weightsPath -PathType Leaf)) {
 }
 
 $config = Get-Content $configPath -Raw | ConvertFrom-Json
-if ($config.model_type -ne "gemma") {
-  throw "Cloudflare adapter model_type must be 'gemma'. Found: $($config.model_type)"
+if ($config.model_type -ne "mistral") {
+  throw "Expected a Mistral adapter (model_type=mistral). Found: $($config.model_type)"
 }
-if ([int]$config.r -gt 32) {
-  throw "Cloudflare supports LoRA rank up to 32. Found: $($config.r)"
+if ($config.base_model_name_or_path -ne "mistralai/Mistral-7B-Instruct-v0.2") {
+  throw "Wrong base model. Expected mistralai/Mistral-7B-Instruct-v0.2; found: $($config.base_model_name_or_path)"
 }
+if ([int]$config.r -ne 8) {
+  throw "This Cloudflare training setup requires LoRA rank 8. Found: $($config.r)"
+}
+$modules = @($config.target_modules)
+if (($modules -notcontains "q_proj") -or ($modules -notcontains "v_proj")) {
+  throw "Expected target_modules to include q_proj and v_proj."
+}
+
 $size = (Get-Item $weightsPath).Length
 if ($size -ge 300MB) {
   throw "Adapter must be smaller than 300 MB. Current size: $([math]::Round($size / 1MB, 1)) MB"
 }
 
-Write-Host "Uploading Gemma 2B LoRA adapter ($([math]::Round($size / 1MB, 1)) MB)..."
-npx wrangler ai finetune create "@cf/google/gemma-2b-it-lora" $FinetuneName $resolved
+Write-Host "Uploading Mistral 7B LoRA adapter ($([math]::Round($size / 1MB, 1)) MB)..."
+npx wrangler ai finetune create "@cf/mistral/mistral-7b-instruct-v0.2-lora" $FinetuneName $resolved
 if ($LASTEXITCODE -ne 0) {
   throw "Wrangler upload failed. Ensure npx wrangler login has been completed and try again."
 }
@@ -47,4 +55,4 @@ Write-Host "Read the Fine-tune ID from Wrangler output or run: npx wrangler ai f
 Write-Host "Then add this Cloudflare Worker variable:"
 Write-Host "  Name: STUDENT_LORA_ID"
 Write-Host "  Value: <your fine-tune ID>"
-Write-Host "The academy will route the student to @cf/google/gemma-2b-it-lora after deployment."
+Write-Host "The academy will route the student to @cf/mistral/mistral-7b-instruct-v0.2-lora after deployment."
