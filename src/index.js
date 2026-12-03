@@ -191,9 +191,13 @@ async function arena(request, env) {
         const roleOrder = role === "student"
           ? [primaryModel, models.teacherA, models.teacherB]
           : role === "teacherA"
-            ? [primaryModel, models.student, models.teacherB]
-            : [primaryModel, models.teacherA, models.student];
-        const candidates = [...new Set(roleOrder)];
+            ? [primaryModel, models.teacherB, models.student]
+            : [primaryModel, models.student, models.teacherA];
+        const usedElsewhere = new Set(Object.values(usedModels));
+        const candidates = [...new Set(roleOrder)].sort((left, right) => {
+          if (role === "student") return 0;
+          return Number(usedElsewhere.has(left)) - Number(usedElsewhere.has(right));
+        });
         let lastError = "";
         for (const candidate of candidates) {
           if (failedModels.has(candidate)) {
