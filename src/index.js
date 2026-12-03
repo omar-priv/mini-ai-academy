@@ -17,6 +17,9 @@ const send = (controller, data) => controller.enqueue(
 );
 
 function model(env, key) {
+  // Once a Cloudflare-compatible Gemma LoRA adapter is uploaded and configured,
+  // route only the student role to the fine-tuned model. Teacher models stay unchanged.
+  if (key === "STUDENT_MODEL" && env.STUDENT_LORA_ID) return "@cf/google/gemma-2b-it-lora";
   const fallbackKey = key === "STUDENT_MODEL" ? "student" :
     key === "TEACHER_A_MODEL" ? "teacherA" : "teacherB";
   return env[key] || DEFAULTS[fallbackKey];
@@ -373,7 +376,10 @@ async function handle(request, env) {
       challengeCount: ADVANCED_CHALLENGE_COUNT,
       challengeCounts: getAdvancedChallengeCounts(),
       legacyChallengeCount: CHALLENGE_COUNT,
-      trainingBaseModel: "Qwen/Qwen3.5-4B",
+      trainingBaseModel: "google/gemma-2-2b-it",
+      trainingRuntimeModel: "@cf/google/gemma-2b-it-lora",
+      trainingMethod: "LoRA",
+      trainedStudentActive: !!env.STUDENT_LORA_ID,
       version: VERSION,
       freeQuotaNote: "Workers AI free allocation is limited; requests may pause when the daily quota is exhausted."
     });
@@ -447,7 +453,7 @@ async function handle(request, env) {
   }
 
   if (url.pathname === "/api/training/status") {
-    if (!env.DB) return json({ database: false, approvedExamples: null, customQuestions: null, trainingBaseModel: "Qwen/Qwen3.5-4B", challengeCounts: getAdvancedChallengeCounts() });
+    if (!env.DB) return json({ database: false, approvedExamples: null, customQuestions: null, trainingBaseModel: "google/gemma-2-2b-it", trainingRuntimeModel: "@cf/google/gemma-2b-it-lora", trainingMethod: "LoRA", trainedStudentActive: !!env.STUDENT_LORA_ID, challengeCounts: getAdvancedChallengeCounts() });
     await schema(env);
     const approved = await env.DB.prepare("SELECT COUNT(*) AS n FROM training_examples").first();
     const questions = await env.DB.prepare("SELECT COUNT(*) AS n FROM custom_questions").first();
