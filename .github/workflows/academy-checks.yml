@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "test/**"
       - "public/**"
       - "package.json"
       - ".github/workflows/academy-checks.yml"
