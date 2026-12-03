@@ -131,12 +131,13 @@ function parseCsvRows(text){
 }
 function normalizeImportedQuestion(row,index){
  if(typeof row==="string")row={prompt:row};if(!row||typeof row!=="object")return null;
- const prompt=String(row.prompt||row.question||row.text||row.problem||row.task||"").trim();if(prompt.length<20)return null;
+ const messages=Array.isArray(row.messages)?row.messages:[];
+ const prompt=String(row.prompt||row.question||row.text||row.problem||row.task||messages.find(item=>item&&item.role==="user")?.content||"").trim();if(prompt.length<20)return null;
  const rawTopic=String(row.topic||row.category||row.subject||$("customTopic")?.value||"programming").toLowerCase();
  const topic=rawTopic.includes("psych")||rawTopic.includes("نفس")||rawTopic.includes("سلوك")?"psychology":"programming";
  const rawDifficulty=String(row.difficulty||row.level||"expert").toLowerCase();
  const difficulty=rawDifficulty.includes("hard")||rawDifficulty.includes("متقدم")?"hard":"expert";
- return {id:"import-"+Date.now()+"-"+index+"-"+Math.random().toString(36).slice(2),source:"uploaded-bank",topic,difficulty,prompt,rubric:String(row.rubric||row.gradingRubric||"").trim(),referenceAnswer:String(row.referenceAnswer||row.answer||row.expected_answer||"").trim()};
+ return {id:"import-"+Date.now()+"-"+index+"-"+Math.random().toString(36).slice(2),source:"uploaded-bank",topic,difficulty,prompt,rubric:String(row.rubric||row.gradingRubric||"").trim(),referenceAnswer:String(row.referenceAnswer||row.answer||row.expected_answer||messages.find(item=>item&&item.role==="assistant")?.content||"").trim()};
 }
 async function importQuestionBank(){
  const file=$("questionBankFile")?.files?.[0];if(!file){$("importStatus").textContent="اختَر ملف بنك الأسئلة أولاً.";return}
