@@ -131,49 +131,85 @@ async function callAI(env, modelId, messages, onToken, maxTokens = 400) {
   throw new Error("تعذّر استخراج إجابة من " + modelId + ". " + failures.join(" | "));
 }
 
+function parseJsonObject(text) {
+  const fence = String.fromCharCode(96).repeat(3);
+  const source = String(text || "").split(fence + "json").join("").split(fence).join("").trim();
+  const first = source.indexOf("{");
+  const last = source.lastIndexOf("}");
+  if (first < 0 || last <= first) return null;
+  try { return JSON.parse(source.slice(first, last + 1)); }
+  catch { return null; }
+}
+
+function parseTeacherResult(text) {
+  const result = parseJsonObject(text);
+  if (!result || typeof result !== "object") return null;
+  const score = Number(result.score);
+  const verdict = String(result.verdict || "").toUpperCase();
+  if (!Number.isFinite(score) || score < 0 || score > 100 ||
+      !["ACCEPT", "REVISE", "REJECT"].includes(verdict)) return null;
+  const confidence = Number(result.confidence);
+  return {
+    score, verdict,
+    reason: String(result.reason || "").slice(0, 1200),
+    referenceAnswer: String(result.reference_answer || result.referenceAnswer || "").trim().slice(0, 12000),
+    explanation: String(result.explanation || "").trim().slice(0, 7000),
+    whyThis: String(result.why_this || result.whyThis || "").trim().slice(0, 4000),
+    whyNot: String(result.why_not || result.whyNot || "").trim().slice(0, 4000),
+    referenceVerified: result.reference_verified === true || result.referenceVerified === true,
+    confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0
+  };
+}
+
 function parseJudge(text) {
-  const source = String(text || "").replace(/```(?:json)?/gi, "");
-  const match = source.match(/{[\s\S]*\}/);
-  if (!match) return null;
-  try {
-    const result = JSON.parse(match[0]);
-    const score = Number(result.score);
-    const verdict = String(result.verdict || "").toUpperCase();
-    if (!Number.isFinite(score) || score < 0 || score > 100 ||
-        !["ACCEPT", "REVISE", "REJECT"].includes(verdict)) return null;
-    return { score, verdict, reason: String(result.reason || "").slice(0, 1000) };
-  } catch {
-    return null;
-  }
+  const result = parseTeacherResult(text);
+  return result ? {
+    score: result.score, verdict: result.verdict, reason: result.reason,
+    referenceAnswer: result.referenceAnswer, explanation: result.explanation,
+    whyThis: result.whyThis, whyNot: result.whyNot,
+    referenceVerified: result.referenceVerified, confidence: result.confidence
+  } : null;
 }
 
 function makeTrainingRecord(example) {
   const messages = Array.isArray(example.messages) ? example.messages : [];
   const prompt = String(example.prompt || messages.find(item => item.role === "user")?.content || "").trim();
-  const answer = String(example.teacherCorrection?.answer || "").trim();
-  if (!prompt || !answer || example.trainingApproved !== true) return null;
+  const reference = example.teacherCorrection || example.teacherReference || example.referenceAnswer || {};
+  const answer = String(reference.answer || reference.referenceAnswer || "").trim();
+  const explanation = String(reference.explanation || "").trim();
+  const whyThis = String(reference.whyThis || reference.why_this || "").trim();
+  const whyNot = String(reference.whyNot || reference.why_not || "").trim();
+  const approved = example.trainingApproved === true ||
+    (example.autoTeacherVerified === true && reference.answerVerified !== false);
+  if (!prompt || !answer || !approved) return null;
+  const completion = [
+    answer,
+    explanation ? "\n\nالتفسير:\n" + explanation : "",
+    whyThis ? "\n\nلماذا هذا الحل؟\n" + whyThis : "",
+    whyNot ? "\n\nلماذا لا نختار البدائل الأخرى؟\n" + whyNot : ""
+  ].join("");
   return {
     messages: [
-      { role: "system", content: "أنت مساعد عربي متخصص في هندسة البرمجيات وعلم النفس المبني على الأدلة. ميّز بين الحقيقة والافتراض، وقدّم حلولاً قابلة للتحقق، ولا تشخّص الأشخاص من وصف مختصر." },
+      { role: "system", content: "أنت مساعد عربي متخصص في هندسة البرمجيات وعلم النفس المبني على الأدلة. ميّز بين الحقيقة والافتراض، وقدّم حلولاً قابلة للتحقق. اشرح سبب اختيار الإجابة وسبب استبعاد البدائل بإيجاز. لا تشخّص الأشخاص من وصف مختصر." },
       { role: "user", content: prompt },
-      { role: "assistant", content: answer }
+      { role: "assistant", content: completion }
     ]
   };
 }
 
-async function saveExample(env, example, status) {
-  if (!env.DB) return { saved: false, trainingReady: false };
-  await schema(env);
+async function saveExample(env, example, status = "auto-collected") {
   const id = String(example.id || crypto.randomUUID());
   example.id = id;
+  const record = makeTrainingRecord(example);
+  if (!env.DB) return { saved: false, localOnly: true, trainingReady: !!record };
+  await schema(env);
   await env.DB.prepare("INSERT INTO examples(topic,payload,quality_status) VALUES(?,?,?)")
     .bind(String(example.topic || "").slice(0, 300), JSON.stringify(example), status).run();
-  const record = makeTrainingRecord(example);
   if (record) {
     await env.DB.prepare("INSERT OR REPLACE INTO training_examples(id,topic,difficulty,payload) VALUES(?,?,?,?)")
       .bind(id, String(example.topic || "programming"), String(example.difficulty || "expert"), JSON.stringify(record)).run();
   }
-  return { saved: true, trainingReady: !!record };
+  return { saved: true, trainingReady: !!record, localOnly: false };
 }
 function sse(stream) {
   return new Response(stream, {
