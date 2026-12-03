@@ -278,3 +278,20 @@ input:focus,textarea:focus,select:focus{border-color:var(--green);box-shadow:0 0
 .saved-question-picker label,.saved-example-picker label{grid-column:1/-1;color:var(--muted);font-size:12px}
 .saved-question-picker select,.saved-example-picker select{width:100%}
 @media(max-width:700px){.training-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.saved-question-picker,.saved-example-picker{grid-template-columns:1fr}.saved-question-picker label,.saved-example-picker label{grid-column:auto}.correction-panel,.training-panel{padding:16px}}
+
+
+.auto-train-toolbar,.bank-import-form{margin-top:20px;padding:16px;border:1px solid var(--line-soft);border-radius:12px;background:var(--surface-deep)}
+.auto-train-toolbar h3,.bank-import-form h3{font-size:14px;margin:0 0 6px}
+.auto-train-toolbar p,.bank-import-form p{font-size:11px;line-height:1.8;color:var(--muted);margin:0 0 12px}
+.auto-train-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.auto-train-actions .button{min-height:38px}
+.auto-train-toolbar progress{display:block;width:100%;height:10px;margin:12px 0 7px;accent-color:var(--green)}
+#batchStatus,#importStatus{display:block;color:var(--quiet);font-size:11px;line-height:1.8;overflow-wrap:anywhere}
+.import-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
+.import-row input[type=file]{flex:1;min-width:220px;color:var(--muted);font-size:11px}
+.research-toggle{display:flex;align-items:flex-start;gap:8px;margin:10px 0;padding:10px 12px;border:1px solid var(--line-soft);border-radius:9px}
+.research-toggle input{margin-top:4px;accent-color:var(--green)}
+.research-toggle span,.research-toggle strong,.research-toggle small{display:block}
+.research-toggle strong{font-size:11px}
+.research-toggle small{font-size:10px;color:var(--quiet);margin-top:3px}
+@media(max-width:700px){.auto-train-actions{display:grid;grid-template-columns:1fr 1fr}.auto-train-actions .button-primary{grid-column:1/-1}.import-row{align-items:stretch;flex-direction:column}.import-row input[type=file]{min-width:0;width:100%}}
