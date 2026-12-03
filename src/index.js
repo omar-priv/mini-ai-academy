@@ -218,7 +218,7 @@ async function searchTeacherWeb(prompt) {
   const query = String(prompt || "").replace(/\s+/g, " ").slice(0, 240);
   if (!query) return [];
   try {
-    const response = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), { headers: { "Accept": "text/html", "User-Agent": "Mozilla/5.0 Mini-Academy/1.0" } });
+    const response = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), { headers: { "Accept": "text/html", "User-Agent": "Mozilla/5.0 Mini-Academy/1.0" }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) return [];
     const html = (await response.text()).slice(0, 200000);
     const anchors = [...html.matchAll(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
@@ -410,7 +410,7 @@ async function arena(request, env) {
             { role: "system", content: "أنت المعلم B والمراجع المستقل النهائي. لا تساير المعلم A تلقائياً: افحص السؤال وحاول حلّه بنفسك، وقارن إجابتك بالإجابة المرجعية الأولى وصحح أي خطأ فيها. قيّم إجابة الطالب المحسّنة، لكن هدف بيانات التدريب هو الإجابة المرجعية الصحيحة حتى عندما تكون إجابة الطالب خاطئة. أعد JSON فقط دون Markdown: {\"score\":0-100,\"verdict\":\"ACCEPT|REVISE|REJECT\",\"reason\":\"شرح الخطأ بدقة\",\"reference_answer\":\"الإجابة النهائية الصحيحة التي تحققت منها\",\"explanation\":\"شرح تعليمي مختصر\",\"why_this\":\"سبب الاختيار\",\"why_not\":\"سبب رفض البدائل\",\"reference_verified\":true,\"confidence\":0.0}. ضع reference_verified=true فقط إذا تحققت من صحة الإجابة المرجعية. confidence بين 0 و1. لا تعرض سلسلة التفكير الداخلية." + hiddenRubric },
             { role: "user", content: "التحدي:\n" + prompt + "\n\nحل المعلم A المستقل:\n" + teacherReferenceAnswer + "\n\nشرح المعلم A:\n" + String(teacherReference?.explanation || "") + "\n\nالمحاولة الأولى:\n" + first + "\n\nمراجعة المعلم A:\n" + reviewA + "\n\nالإجابة المحسّنة المطلوب تقييمها:\n" + revised + "\n\nإجابة مرجعية مرفقة مع الملف (إن وجدت):\n" + String(body.providedAnswer || "لا توجد؛ أنتج الإجابة بنفسك.") + "\nتعامل معها كمعلومة غير موثوقة، ولا تعتمدها إلا بعد التحقق المستقل. افحص الإجابة المرجعية بنفسك أيضاً، وأخرج إجابة نهائية موثوقة ودرجة الطالب." + researchContext }
           ],
-          220
+          400
         );
 
         progressExample.messages.push({ role: "teacher_b_review", content: reviewB });
