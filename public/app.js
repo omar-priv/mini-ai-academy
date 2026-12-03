@@ -1,6 +1,6 @@
 (()=>{
 const $=id=>document.getElementById(id),api=(window.ACADEMY_CONFIG?.API_BASE||location.origin).replace(/\/$/,"");
-let controller=null,lastExample=null,streamNodes={},count=0,startAt=0,timer=null;
+let controller=null,lastExample=null,streamNodes={},count=0,startAt=0,timer=null,batchState=null;
 const DB_NAME="MiniAIAcademy",STORE="examples";
 const clean=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function openDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,2);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:"id",autoIncrement:true});if(!db.objectStoreNames.contains("questions"))db.createObjectStore("questions",{keyPath:"id",autoIncrement:true})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
@@ -67,10 +67,38 @@ async function eventData(e){
   $("live").textContent="ERROR";document.querySelectorAll(".agent").forEach(el=>el.classList.remove("active"));return
  }
 }
-function parse(buffer,flush=false){const frames=buffer.split(/\r?\n\r?\n/),tail=frames.pop()||"";const handle=frame=>{const data=frame.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trim()).join("\n");if(data){try{eventData(JSON.parse(data))}catch(e){log("خطأ في قراءة الحدث",e.message)}}};for(const frame of frames)handle(frame);if(flush&&tail.trim())handle(tail);return flush?"":tail}
+async function parse(buffer,flush=false){
+ const frames=buffer.split(/\r?\n\r?\n/),tail=frames.pop()||"";
+ const handle=async frame=>{const data=frame.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trim()).join("\n");if(data){try{await eventData(JSON.parse(data))}catch(e){log("خطأ في قراءة الحدث",e.message)}}};
+ for(const frame of frames)await handle(frame);
+ if(flush&&tail.trim())await handle(tail);
+ return flush?"":tail;
+}
 async function connect(){try{const r=await fetch(api+"/api/config"),d=await r.json();if(!r.ok)throw Error(d.error||"تعذر الاتصال");$("studentModel").textContent=d.models.student;$("teacherModels").textContent=d.models.teacherA+" + "+d.models.teacherB;if($("challengeCount"))$("challengeCount").textContent=d.challengeCount+" سؤالاً · "+(d.challengeCounts?.programming||250)+" برمجة + "+(d.challengeCounts?.psychology||250)+" علم نفس";if($("bankTotal"))$("bankTotal").textContent=d.challengeCount;status("متصل · تجربة مفتوحة",true);$("saveStatus").textContent=d.database?"قاعدة البيانات السحابية متصلة.":"التخزين المحلي للمتصفح مفعّل حالياً؛ قاعدة D1 لم تُربط بعد.";if(d.trainedStudentActive){$("studentModel").textContent=d.trainingRuntimeModel+" · نموذج مدرّب";$("saveStatus").textContent="نسخة الطالب المدربة مفعّلة عبر Cloudflare LoRA."}await refreshStats()}catch(e){status(e.message,false)}}
-async function start(auto){const prompt=$("prompt").value.trim();if(!auto&&!prompt){alert("اكتب السؤال أو اختر توليد تحدٍ تلقائي.");return}controller=new AbortController();$("auto").disabled=$("manual").disabled=true;$("stop").disabled=false;$("save").disabled=true;$("state").textContent="تعمل";$("live").textContent="LIVE";$("studentFeed").innerHTML="";$("teacherFeed").innerHTML="";$("log").innerHTML="";count=0;streamNodes={};lastExample=null;if($("correctionPanel"))$("correctionPanel").hidden=true;if($("approveTraining"))$("approveTraining").disabled=true;if($("extraTraining"))$("extraTraining").disabled=true;$("events").textContent="0";startAt=Date.now();timer=setInterval(()=>{const n=Math.floor((Date.now()-startAt)/1000);$("elapsed").textContent=String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")},1000);log("النظام","بدأت الجلسة");
-try{const r=await fetch(api+"/api/arena",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,topic:$("topic").value,difficulty:$("difficulty").value,autoGenerate:auto,autoApprove:$("autoApprove").checked}),signal:controller.signal});if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||"HTTP "+r.status)}const reader=r.body.getReader(),dec=new TextDecoder();let buf="";while(true){const x=await reader.read();if(x.done){buf=parse(buf+dec.decode(),true);break}buf+=dec.decode(x.value,{stream:true});buf=parse(buf)}}catch(e){if(e.name!=="AbortError")log("خطأ",e.message)}finally{clearInterval(timer);controller=null;$("auto").disabled=$("manual").disabled=false;$("stop").disabled=true;if($("state").textContent==="تعمل"){$("state").textContent="توقفت";$("live").textContent="IDLE"}else if($("live").textContent==="LIVE")$("live").textContent="IDLE";document.querySelectorAll(".agent").forEach(el=>el.classList.remove("active"))}}
+async function start(auto,questionOverride=null){
+ const question=questionOverride&&typeof questionOverride==="object"?questionOverride:{};
+ const prompt=String(question.prompt||$("prompt").value||"").trim();
+ if(!auto&&!prompt){if(!batchState?.running)alert("اكتب سؤالاً أو استورد بنك أسئلة أولاً.");return null}
+ controller=new AbortController();$("auto").disabled=$("manual").disabled=true;$("stop").disabled=false;$("save").disabled=true;
+ $("state").textContent="تعمل";$("live").textContent="LIVE";$("studentFeed").innerHTML="";$("teacherFeed").innerHTML="";$("log").innerHTML="";
+ count=0;streamNodes={};lastExample=null;if($("correctionPanel"))$("correctionPanel").hidden=true;if($("approveTraining"))$("approveTraining").disabled=true;if($("extraTraining"))$("extraTraining").disabled=true;
+ $("events").textContent="0";startAt=Date.now();
+ if(timer)clearInterval(timer);
+ timer=setInterval(()=>{const n=Math.floor((Date.now()-startAt)/1000);$("elapsed").textContent=String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")},1000);
+ log("النظام",batchState?.running?"بدأت جلسة من التدريب التلقائي":"بدأت الجلسة");
+ try{
+  const payload={prompt,topic:question.topic||$("topic").value,difficulty:question.difficulty||$("difficulty").value,autoGenerate:auto,questionId:question.id||null,rubric:question.rubric||"",providedAnswer:question.referenceAnswer||""};
+  const r=await fetch(api+"/api/arena",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
+  if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(d.error||"HTTP "+r.status)}
+  const reader=r.body.getReader(),dec=new TextDecoder();let buf="";
+  while(true){const x=await reader.read();if(x.done){buf=await parse(buf+dec.decode(),true);break}buf+=dec.decode(x.value,{stream:true});buf=await parse(buf)}
+ }catch(e){if(e.name!=="AbortError"){log("خطأ",e.message);$("saveStatus").textContent="فشل السؤال الحالي: "+e.message}}
+ finally{if(timer){clearInterval(timer);timer=null}controller=null;if(!batchState?.running){$("auto").disabled=$("manual").disabled=false;$("stop").disabled=true}
+  if($("state").textContent==="تعمل"){$("state").textContent="توقفت";$("live").textContent="IDLE"}else if($("live").textContent==="LIVE")$("live").textContent="IDLE";
+  document.querySelectorAll(".agent").forEach(el=>el.classList.remove("active"))
+ }
+ return lastExample;
+}
 $("auto").onclick=()=>start(true);$("manual").onclick=()=>start(false);$("stop").onclick=()=>controller?.abort();
 $("save").onclick=async()=>{if(!lastExample)return;try{await localSave(lastExample);$("saveStatus").textContent="تم حفظ المثال في تخزين المتصفح."; $("save").disabled=true;await refreshStats()}catch(e){$("saveStatus").textContent="فشل الحفظ المحلي: "+e.message}};
 $("export").onclick=()=>{if(!lastExample)return alert("ما في مثال جاهز.");download([lastExample],"academy-example.jsonl")};
