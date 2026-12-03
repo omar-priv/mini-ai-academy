@@ -6,7 +6,7 @@ const DEFAULTS = {
   teacherA: "@cf/zai-org/glm-4.7-flash",
   teacherB: "@cf/qwen/qwen3.8-27b"
 };
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
@@ -78,7 +78,6 @@ function modelOptions(modelId, messages, maxTokens, stream) {
   if (modelId.includes("-lora")) {
     options.max_tokens = maxTokens;
     delete options.max_completion_tokens;
-    if (!globalThis.__unused) { /* no-op: keep this branch free of runtime setup */ }
   }
   return options;
 }
@@ -179,15 +178,13 @@ async function arena(request, env) {
         const roleOrder = role === "student"
           ? [primaryModel, models.teacherA, models.teacherB]
           : role === "teacherA"
-            ? [primaryModel, models.teacherB, models.student]
+            ? [primaryModel, models.student, models.teacherB]
             : [primaryModel, models.teacherA, models.student];
         const candidates = [...new Set(roleOrder)];
         let lastError = "";
-        let firstFailedModel = "";
         for (const candidate of candidates) {
           if (failedModels.has(candidate)) {
             lastError = failedModels.get(candidate);
-            if (!firstFailedModel) firstFailedModel = candidate;
             continue;
           }
           try {
@@ -213,7 +210,6 @@ async function arena(request, env) {
             return answer;
           } catch (error) {
             lastError = error?.message || "خطأ غير معروف";
-            if (!firstFailedModel) firstFailedModel = candidate;
             failedModels.set(candidate, lastError);
           }
         }
