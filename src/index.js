@@ -1,5 +1,6 @@
 import { extractAIText, readAIStream } from "./ai-response.js";
-import { chooseChallenge, CHALLENGE_COUNT } from "./challenges.js";
+import { CHALLENGE_COUNT } from "./challenges.js";
+import { chooseAdvancedChallenge, ADVANCED_CHALLENGE_COUNT, getAdvancedChallengeCounts } from "./advanced-challenges.js";
 
 const DEFAULTS = {
   student: "@cf/google/gemma-4-26b-a4b-it",
@@ -26,6 +27,9 @@ async function schema(env) {
   if (!schemaPromise) schemaPromise = (async () => {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS examples(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,topic TEXT,payload TEXT NOT NULL,quality_status TEXT NOT NULL DEFAULT 'human-approved')").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS training_examples(id TEXT PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP,topic TEXT NOT NULL,difficulty TEXT NOT NULL,payload TEXT NOT NULL)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS custom_questions(id TEXT PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP,topic TEXT NOT NULL,difficulty TEXT NOT NULL,prompt TEXT NOT NULL,reference_answer TEXT NOT NULL,rubric TEXT NOT NULL)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS training_runs(id TEXT PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP,base_model TEXT NOT NULL,dataset_count INTEGER NOT NULL,status TEXT NOT NULL,report TEXT)").run();
   })().catch(error => {
     schemaPromise = null;
     throw error;
@@ -140,12 +144,33 @@ function parseJudge(text) {
   }
 }
 
+function makeTrainingRecord(example) {
+  const messages = Array.isArray(example.messages) ? example.messages : [];
+  const prompt = String(example.prompt || messages.find(item => item.role === "user")?.content || "").trim();
+  const answer = String(example.teacherCorrection?.answer || "").trim();
+  if (!prompt || !answer || example.trainingApproved !== true) return null;
+  return {
+    messages: [
+      { role: "system", content: "أنت مساعد عربي متخصص في هندسة البرمجيات وعلم النفس المبني على الأدلة. ميّز بين الحقيقة والافتراض، وقدّم حلولاً قابلة للتحقق، ولا تشخّص الأشخاص من وصف مختصر." },
+      { role: "user", content: prompt },
+      { role: "assistant", content: answer }
+    ]
+  };
+}
+
 async function saveExample(env, example, status) {
-  if (!env.DB) return false;
+  if (!env.DB) return { saved: false, trainingReady: false };
   await schema(env);
+  const id = String(example.id || crypto.randomUUID());
+  example.id = id;
   await env.DB.prepare("INSERT INTO examples(topic,payload,quality_status) VALUES(?,?,?)")
     .bind(String(example.topic || "").slice(0, 300), JSON.stringify(example), status).run();
-  return true;
+  const record = makeTrainingRecord(example);
+  if (record) {
+    await env.DB.prepare("INSERT OR REPLACE INTO training_examples(id,topic,difficulty,payload) VALUES(?,?,?,?)")
+      .bind(id, String(example.topic || "programming"), String(example.difficulty || "expert"), JSON.stringify(record)).run();
+  }
+  return { saved: true, trainingReady: !!record };
 }
 function sse(stream) {
   return new Response(stream, {
@@ -163,7 +188,7 @@ async function arena(request, env) {
   catch { return json({ error: "JSON غير صالح" }, 400); }
 
   const auto = body.autoGenerate === true;
-  const topic = String(body.topic || "general").slice(0, 50);
+  const topic = String(body.topic || "programming").slice(0, 50);
   const difficulty = String(body.difficulty || "medium").slice(0, 20);
   let prompt = String(body.prompt || "").trim();
   if (!auto && (!prompt || prompt.length > 8000)) {
@@ -236,7 +261,7 @@ async function arena(request, env) {
       try {
         let challenge = null;
         if (auto) {
-          challenge = chooseChallenge(topic, difficulty);
+          challenge = chooseAdvancedChallenge(topic, difficulty);
           prompt = challenge.prompt;
           emit("task", {
             text: prompt,
@@ -345,7 +370,10 @@ async function handle(request, env) {
         teacherB: model(env, "TEACHER_B_MODEL")
       },
       database: !!env.DB,
-      challengeCount: CHALLENGE_COUNT,
+      challengeCount: ADVANCED_CHALLENGE_COUNT,
+      challengeCounts: getAdvancedChallengeCounts(),
+      legacyChallengeCount: CHALLENGE_COUNT,
+      trainingBaseModel: "Qwen/Qwen3.5-4B",
       version: VERSION,
       freeQuotaNote: "Workers AI free allocation is limited; requests may pause when the daily quota is exhausted."
     });
@@ -356,11 +384,89 @@ async function handle(request, env) {
     let example;
     try { example = await request.json(); }
     catch { return json({ error: "JSON غير صالح" }, 400); }
-    if (!Array.isArray(example.messages) || example.messages.length < 3) {
+    if (!Array.isArray(example.messages) || example.messages.length < 2) {
       return json({ error: "المثال ناقص." }, 400);
     }
-    await saveExample(env, example, "human-approved");
-    return json({ ok: true }, 201);
+    const saved = await saveExample(env, example, example.trainingApproved === true ? "human-approved" : "reviewed-example");
+    return json({ ok: true, ...saved }, 201);
+  }
+
+  if (url.pathname === "/api/practice" && request.method === "POST") {
+    let body;
+    try { body = await request.json(); }
+    catch { return json({ error: "JSON غير صالح" }, 400); }
+    const prompt = String(body.prompt || "").slice(0, 5000);
+    const previousAnswer = String(body.previousAnswer || "").slice(0, 7000);
+    const feedback = String(body.feedback || "").slice(0, 5000);
+    const referenceAnswer = String(body.referenceAnswer || "").slice(0, 7000);
+    if (!prompt || (!feedback && !referenceAnswer)) {
+      return json({ error: "أدخل السؤال وملاحظة المعلم أو الإجابة المرجعية." }, 400);
+    }
+    const messages = [
+      { role: "system", content: "أنت طالب يتعلم من تصحيح معلم بشري. أعد حل السؤال بدقة، وفسّر القاعدة التي صححت الخطأ، واذكر كيف تتحقق من النتيجة. لا تتبع التصحيح إن كان متناقضاً؛ نبّه إلى ذلك باحترام. لا تعرض سلسلة التفكير الداخلية، بل قدّم شرحاً تعليمياً واضحاً." },
+      { role: "user", content: "السؤال الأصلي:\n" + prompt + "\n\nإجابتك السابقة:\n" + previousAnswer + "\n\nملاحظات المعلم:\n" + feedback + "\n\nالإجابة المرجعية التي قدمها المعلم:\n" + referenceAnswer + "\n\nأعد الإجابة من البداية بعد الاستفادة من التصحيح، واذكر ما الذي تغير." }
+    ];
+    const candidates = [...new Set([model(env, "STUDENT_MODEL"), model(env, "TEACHER_A_MODEL"), model(env, "TEACHER_B_MODEL")])];
+    let lastError = "";
+    for (const candidate of candidates) {
+      try {
+        const answer = await callAI(env, candidate, messages, () => {}, 650);
+        if (answer.trim()) return json({ answer, model: candidate, changedWeights: false });
+      } catch (error) {
+        lastError = error?.message || "تعذّرت المحاولة";
+      }
+    }
+    return json({ error: "تعذّرت المحاولة الإضافية: " + lastError }, 503);
+  }
+
+  if (url.pathname === "/api/questions" && request.method === "GET") {
+    if (!env.DB) return json({ database: false, questions: [] });
+    await schema(env);
+    const result = await env.DB.prepare("SELECT id,topic,difficulty,prompt,reference_answer AS referenceAnswer,rubric,created_at AS createdAt FROM custom_questions ORDER BY created_at DESC LIMIT 500").all();
+    return json({ database: true, questions: result.results || [] });
+  }
+
+  if (url.pathname === "/api/questions" && request.method === "POST") {
+    if (!env.DB) return json({ error: "أضف D1 binding باسم DB لحفظ الأسئلة سحابياً." }, 503);
+    let question;
+    try { question = await request.json(); }
+    catch { return json({ error: "JSON غير صالح" }, 400); }
+    const prompt = String(question.prompt || "").trim();
+    const referenceAnswer = String(question.referenceAnswer || "").trim();
+    const rubric = String(question.rubric || "").trim();
+    const topic = ["programming", "psychology"].includes(question.topic) ? question.topic : "programming";
+    const difficulty = ["hard", "expert"].includes(question.difficulty) ? question.difficulty : "expert";
+    if (prompt.length < 30 || prompt.length > 8000 || referenceAnswer.length < 10 || rubric.length < 20) {
+      return json({ error: "السؤال أو الإجابة المرجعية أو معيار التصحيح قصير أو طويل بشكل غير مناسب." }, 400);
+    }
+    await schema(env);
+    const id = crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO custom_questions(id,topic,difficulty,prompt,reference_answer,rubric) VALUES(?,?,?,?,?,?)")
+      .bind(id, topic, difficulty, prompt, referenceAnswer, rubric).run();
+    return json({ ok: true, id, database: true }, 201);
+  }
+
+  if (url.pathname === "/api/training/status") {
+    if (!env.DB) return json({ database: false, approvedExamples: null, customQuestions: null, trainingBaseModel: "Qwen/Qwen3.5-4B", challengeCounts: getAdvancedChallengeCounts() });
+    await schema(env);
+    const approved = await env.DB.prepare("SELECT COUNT(*) AS n FROM training_examples").first();
+    const questions = await env.DB.prepare("SELECT COUNT(*) AS n FROM custom_questions").first();
+    const runs = await env.DB.prepare("SELECT COUNT(*) AS n FROM training_runs WHERE status='completed'").first();
+    return json({ database: true, approvedExamples: Number(approved?.n || 0), customQuestions: Number(questions?.n || 0), completedTrainingRuns: Number(runs?.n || 0), trainingBaseModel: "Qwen/Qwen3.5-4B", challengeCounts: getAdvancedChallengeCounts() });
+  }
+
+  if (url.pathname === "/api/training/export") {
+    if (!env.DB) return json({ error: "قاعدة D1 مش مفعّلة. استخدم زر التصدير المحلي في الواجهة أو اربط D1 باسم DB." }, 503);
+    await schema(env);
+    const result = await env.DB.prepare("SELECT payload FROM training_examples ORDER BY created_at ASC LIMIT 20000").all();
+    const content = (result.results || []).map(row => row.payload).join("\n");
+    return new Response(content + (content ? "\n" : ""), {
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Content-Disposition": "attachment; filename=mini-ai-academy-training.jsonl",
+        "Cache-Control": "no-store"
+      }
+    });
   }
   if (url.pathname === "/api/examples/export") {
     if (!env.DB) return json({ error: "قاعدة D1 مش مفعّلة." }, 503);
@@ -378,7 +484,8 @@ async function handle(request, env) {
     if (!env.DB) return json({ examples: null, database: false });
     await schema(env);
     const result = await env.DB.prepare("SELECT COUNT(*) AS n FROM examples").first();
-    return json({ examples: Number(result?.n || 0), database: true });
+    const trained = await env.DB.prepare("SELECT COUNT(*) AS n FROM training_examples").first();
+    return json({ examples: Number(result?.n || 0), trainingExamples: Number(trained?.n || 0), database: true });
   }
   if (request.method === "GET" && env.ASSETS) return env.ASSETS.fetch(request);
   return json({ error: "Not found" }, 404);
