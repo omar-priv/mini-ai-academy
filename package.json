@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --check src/index.js && node --check public/app.js"
+    "test": "node --check src/index.js && node --check src/ai-response.js && node --check public/app.js && node --test test/*.test.js"
   },
   "devDependencies": {
     "wrangler": "4.170.0"
