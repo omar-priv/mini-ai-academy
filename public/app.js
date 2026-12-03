@@ -60,5 +60,6 @@ $("save").onclick=async()=>{if(!lastExample)return;try{await localSave(lastExamp
 $("export").onclick=()=>{if(!lastExample)return alert("ما في مثال جاهز.");download([lastExample],"academy-example.jsonl")};
 $("exportAll").onclick=async()=>{try{const rows=await localAll();if(!rows.length)return alert("ما في أمثلة محفوظة.");download(rows,"mini-ai-academy-dataset.jsonl")}catch(e){$("saveStatus").textContent=e.message}};
 function download(rows,name){const blob=new Blob(rows.map(x=>JSON.stringify(x)+"\n"),{type:"application/x-ndjson"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
+try{sessionStorage.removeItem("academy-access")}catch{}
 connect();
-try{sessionStorage.removeItem("academy-access")}catch{}\n})();
+})();
