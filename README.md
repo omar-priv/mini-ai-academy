@@ -1,79 +1,55 @@
 # Mini AI Academy
 
-**Cloud-first AI learning and distillation lab.** A lightweight Arabic-first browser workspace where a cloud student attempts a challenge, Teacher A reviews it, the student improves, and Teacher B independently evaluates the improved answer.
+Arabic-first cloud learning lab focused on **software engineering** and **evidence-based psychology**.
 
-## Principles
+## What this project does
 
-- No local model, local inference, GPU training, Python, Node.js runtime, Docker, or database server on the user's Windows laptop.
-- Model inference runs through Cloudflare Workers AI; the laptop only serves the browser dashboard.
-- Free-plan first. Never silently enable paid billing. Workers AI has a limited daily free allocation; capacity and access can vary.
-- The UI shows model output and review messages, not hidden internal reasoning.
-- Failed or empty model output is never treated as a valid answer or saved training sample.
+1. Serves a 500-challenge advanced bank: 250 software-engineering/programming questions and 250 psychology questions.
+2. Lets you create additional questions with a reference answer and grading rubric.
+3. Runs a student attempt and two independent AI reviews using Cloudflare Workers AI.
+4. Lets a human teacher explain the mistake, supply a corrected reference answer, and request another practice attempt.
+5. Stores ordinary reviewed examples separately from **human-approved training examples**.
+6. Exports only approved prompt/answer pairs as JSONL for supervised fine-tuning.
+7. Provides an actual full fine-tuning pipeline for Qwen3.5-4B on a supported external GPU.
 
-## Workflow in v1.3.0
+## Critical distinction: practice is not weight training
 
-1. Auto mode chooses from a curated bank of 64 questions across programming, logic, Arabic, and general knowledge, with four difficulty levels.
-2. Each bank question includes a hidden grading rubric. The student never receives that rubric; both teachers do.
-3. Student makes an initial attempt.
-4. Teacher A reviews the first attempt and gives actionable feedback.
-5. Student produces an improved answer.
-6. Teacher B independently evaluates the improved answer and returns a structured score/verdict.
-7. The app saves automatically only on ACCEPT with score >= 85 when the option is enabled. Examples remain in this browser's IndexedDB and can be exported as JSONL.
+Calling the cloud model, showing it feedback, or asking it to answer again does **not** change that model's parameters. The teacher-correction panel is a learning/practice loop only.
 
-Manual mode accepts a custom user prompt and runs the same workflow without a hidden bank rubric.
+An example becomes eligible for the training dataset only after a human enters and approves a corrected reference answer. The export is training data, not a model checkpoint.
 
-## Model reliability
+To change model weights, run the separate GPU training job in [training/README.md](training/README.md). Its default mode is **full fine-tuning**, which updates every base-model parameter and verifies that all parameters are trainable. It requires about 40 GB or more of GPU memory for this 4B model; availability of free GPUs is not guaranteed. A lower-memory LoRA mode is also provided, but it updates adapter weights rather than all base parameters. It can later be merged into one exported model file.
 
-The model IDs remain configured as environment variables in wrangler.toml. Current defaults:
+## Dataset quality
 
-- Student: @cf/google/gemma-4-26b-a4b-it
-- Teacher A: @cf/zai-org/glm-4.7-flash
-- Teacher B: @cf/qwen/qwen3.8-27b
+- Do not accept an AI teacher score as proof of correctness. Human review is required for training approval.
+- Programming tasks should be checked by executable tests whenever possible.
+- Psychology answers must be evidence-aware and should not diagnose people from short descriptions.
+- Repeating the same 500 questions is not proof of generalization. Use unseen benchmark questions before declaring a model improved.
+- The trainer deduplicates examples and groups identical prompts into the same train/validation/test split to reduce data leakage.
 
-The Worker prefers non-streaming complete responses first, then tries streaming if needed. It disables thinking for Gemma 4 and uses low reasoning effort for Qwen 3.8. If a model returns an error or no readable text, the session tries another configured model instead of grading an empty response. When possible, teacher fallbacks are chosen to keep the two reviewers independent. The actual fallback is recorded in the live event log and final example.
+## Models
 
-This is fault tolerance, not a promise of zero provider outages. Cloudflare quotas, capacity, model access, and rate limits can still interrupt a session. The app never disguises a total failure as a completed round.
+The current cloud student/reviewer IDs remain unchanged in `wrangler.toml`:
+- Student: `@cf/google/gemma-4-26b-a4b-it`
+- Teacher A: `@cf/zai-org/glm-4.7-flash`
+- Teacher B: `@cf/qwen/qwen3.8-27b`
 
-## Open experimental mode
+The separate trainable base model is `unsloth/Qwen3.5-4B-Base`. Do not confuse the three Cloudflare inference models with the model being fine-tuned.
 
-The login gate and access-code checks have been removed in v1.3.0. The dashboard connects automatically and the API endpoints are publicly accessible to anyone with the Worker URL.
+## Storage
 
-**This is not safe as a private production deployment.** Anyone who finds or shares the URL can trigger model calls and consume the account's Workers AI allocation. The Cloudflare variable ACADEMY_ACCESS_CODE may remain in the dashboard but is no longer read by the application. Do not put any real API token, Cloudflare account token, or password in the source code.
+The browser keeps examples and custom questions in IndexedDB. For durable shared storage, create a Cloudflare D1 database, bind it to the Worker as `DB`, and apply `migrations/0001_training.sql`. Until D1 is configured, export approved data from the browser before clearing browser data or switching devices.
 
-## UI and motion
+## Security and cost
 
-The interface uses a restrained dark-olive learning-lab identity, high-contrast text, purposeful hierarchy, and lightweight CSS motion. It avoids decorative gradient/glass patterns, fake metrics, and perpetual animation. Motion respects prefers-reduced-motion. See DESIGN.md.
+The experimental Worker is publicly accessible. Anyone with its URL can trigger inference and consume the account's Workers AI allocation. Keep this setup for private testing only or add proper authentication and rate limits before public sharing. Workers AI free allocation and free GPU sessions are limited and not guaranteed.
 
-## Deploy with Cloudflare Workers Builds
+## Deployment
 
-- Repository: omar-priv/mini-ai-academy
-- Branch: main
-- Root directory: /
-- Build command: npm test
-- Deploy command: npx wrangler deploy
-- Worker name: mini-ai-academy
+- Repository: `omar-priv/mini-ai-academy`
+- Branch: `main`
+- Runtime: Cloudflare Workers + Workers AI
+- Browser: plain HTML/CSS/JavaScript; no local model inference
 
-The AI binding is configured in wrangler.toml. No custom domain or D1 database is required for the first deployment.
-
-## Optional model variables
-
-- STUDENT_MODEL
-- TEACHER_A_MODEL
-- TEACHER_B_MODEL
-- STUDENT_LORA_ID (only after uploading a compatible fine-tune adapter)
-
-Do not add any passwords or tokens to GitHub source files.
-
-## Cost and limits
-
-The project is intended for Workers Free. Workers AI's free allocation is limited, not unlimited. Keep Cloudflare billing on Free and do not add a payment method or prepaid credits if the zero-cost requirement remains. The app uses bounded output lengths but cannot guarantee a fixed number of sessions per day.
-
-## Data and privacy
-
-Examples are saved in IndexedDB in the browser where they were saved. They are not synchronized to other devices. Use **تنزيل كل الأمثلة** to export JSONL. D1 is not required or configured by default.
-
-## Tests
-
-GitHub Actions runs JavaScript syntax checks and automated tests for response parsing and the 64-question bank with npm test.
-
-A passing repository test does not equal a live inference test. After deployment, test a real session from the dashboard and check the model IDs actually used.
+Deploy the latest `main` branch from Cloudflare Workers Builds, then verify `/api/health` reports version `1.4.0`.
