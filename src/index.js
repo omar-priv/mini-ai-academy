@@ -346,7 +346,7 @@ async function arena(request, env) {
           models.teacherA,
           [
             { role: "system", content: "أنت معلّم خبير ودقيق. راجع إجابة الطالب بصرامة عادلة. اذكر: ما الصحيح، الخطأ المحدد، سبب الخطأ، وما الذي يجب تحسينه. لا توافق لمجرد المجاملة، ولا تخترع أخطاء. أعطِ توجيهات عملية بالعربية." + hiddenRubric },
-            { role: "user", content: "التحدي:\n" + prompt + "\n\nإجابة الطالب الأولى:\n" + first }
+            { role: "user", content: "التحدي:\n" + prompt + "\n\nالإجابة المرجعية المستقلة من المعلم:\n" + teacherReferenceAnswer + "\n\nشرح المعلم:\n" + String(teacherReference?.explanation || "") + "\n\nإجابة الطالب الأولى:\n" + first }
           ],
           420
         );
@@ -369,8 +369,8 @@ async function arena(request, env) {
           "teacherB",
           models.teacherB,
           [
-            { role: "system", content: "أنت مقيّم مستقل. قيّم الإجابة المحسّنة نفسها ولا تمنح درجة لمجرد أن الطالب حاول. افحص الدقة والاكتمال والمنطق. أعد JSON صالحاً فقط دون Markdown أو نص خارجه بهذا الشكل: {\"score\":0-100,\"verdict\":\"ACCEPT|REVISE|REJECT\",\"reason\":\"سبب واضح مختصر\"}. ACCEPT فقط إذا كانت الإجابة صحيحة ومكتملة. REVISE إذا كانت قريبة وبها نقص قابل للإصلاح، وREJECT إذا كانت خاطئة جوهرياً." + hiddenRubric },
-            { role: "user", content: "التحدي:\n" + prompt + "\n\nالمحاولة الأولى:\n" + first + "\n\nالإجابة المحسّنة المطلوب تقييمها:\n" + revised }
+            { role: "system", content: "أنت المعلم B والمراجع المستقل النهائي. لا تساير المعلم A تلقائياً: افحص السؤال وحاول حلّه بنفسك، وقارن إجابتك بالإجابة المرجعية الأولى وصحح أي خطأ فيها. قيّم إجابة الطالب المحسّنة، لكن هدف بيانات التدريب هو الإجابة المرجعية الصحيحة حتى عندما تكون إجابة الطالب خاطئة. أعد JSON فقط دون Markdown: {\"score\":0-100,\"verdict\":\"ACCEPT|REVISE|REJECT\",\"reason\":\"شرح الخطأ بدقة\",\"reference_answer\":\"الإجابة النهائية الصحيحة التي تحققت منها\",\"explanation\":\"شرح تعليمي مختصر\",\"why_this\":\"سبب الاختيار\",\"why_not\":\"سبب رفض البدائل\",\"reference_verified\":true,\"confidence\":0.0}. ضع reference_verified=true فقط إذا تحققت من صحة الإجابة المرجعية. confidence بين 0 و1. لا تعرض سلسلة التفكير الداخلية." + hiddenRubric },
+            { role: "user", content: "التحدي:\n" + prompt + "\n\nحل المعلم A المستقل:\n" + teacherReferenceAnswer + "\n\nشرح المعلم A:\n" + String(teacherReference?.explanation || "") + "\n\nالمحاولة الأولى:\n" + first + "\n\nمراجعة المعلم A:\n" + reviewA + "\n\nالإجابة المحسّنة المطلوب تقييمها:\n" + revised + "\n\nافحص الإجابة المرجعية بنفسك أيضاً، وأخرج إجابة نهائية موثوقة ودرجة الطالب." }
           ],
           220
         );
