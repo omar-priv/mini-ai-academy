@@ -1,7 +1,6 @@
-transformers>=4.45,<5
-peft>=0.13
+transformers>=5.0.0
+peft>=0.18.0
 accelerate>=1.0
 datasets>=3
 safetensors>=0.4
 sentencepiece
-huggingface_hub
