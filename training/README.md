@@ -11,7 +11,7 @@
 
 ## خطوات التدريب
 
-1. من الأكاديمية اعتمد إجابات صحيحة بعد مراجعتها، ثم نزّل بيانات التدريب.
+1. من الأكاديمية اعتمد إجابات صحيحة بعد مراجعتها، أو حمّل أمثلة قديمة من قائمة «مراجعة مثال قديم محفوظ» وصححها قبل اعتمادها، ثم نزّل بيانات التدريب.
 2. افتح [Kaggle Notebooks](https://www.kaggle.com/code) وأنشئ Notebook جديد.
 3. من Settings اختَر Accelerator = GPU، وأضف ملف JSONL من Add Input.
 4. افتح هذا الملف في المستودع: `training/kaggle_gemma2_lora.ipynb` وانسخ خلاياه إلى Notebook جديد، أو استورده كـNotebook.
@@ -22,7 +22,7 @@
 
 ## رفع النموذج وتشغيله داخل الأكاديمية
 
-بعد فك ضغط ZIP على Windows:
+بعد فك ضغط ZIP على Windows، تأكد أن المجلد الناتج اسمه cloudflare_adapter ويحتوي الملفين المطلوبين:
 
 ```powershell
 ./training/upload_to_cloudflare.ps1 -FinetuneName academy-gemma-round1 -AdapterPath ./cloudflare_adapter
