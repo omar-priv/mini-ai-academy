@@ -10,7 +10,7 @@
 - The UI shows model output and review messages, not hidden internal reasoning.
 - Failed or empty model output is never treated as a valid answer or saved training sample.
 
-## Workflow in v1.2.0
+## Workflow in v1.3.0
 
 1. Auto mode chooses from a curated bank of 64 questions across programming, logic, Arabic, and general knowledge, with four difficulty levels.
 2. Each bank question includes a hidden grading rubric. The student never receives that rubric; both teachers do.
@@ -24,13 +24,21 @@ Manual mode accepts a custom user prompt and runs the same workflow without a hi
 
 ## Model reliability
 
+The model IDs remain configured as environment variables in wrangler.toml. Current defaults:
+
 - Student: @cf/google/gemma-4-26b-a4b-it
 - Teacher A: @cf/zai-org/glm-4.7-flash
 - Teacher B: @cf/qwen/qwen3.8-27b
 
-The Worker prefers non-streaming complete responses first, then tries streaming if needed. It disables thinking for Gemma 4 and GLM 4.7 Flash for short user-facing responses, and uses low reasoning effort for Qwen 3.8. If a model returns an error or no readable text, the session tries another configured model instead of grading an empty response. The actual fallback is recorded in the live event log and final example.
+The Worker prefers non-streaming complete responses first, then tries streaming if needed. It disables thinking for Gemma 4 and uses low reasoning effort for Qwen 3.8. If a model returns an error or no readable text, the session tries another configured model instead of grading an empty response. When possible, teacher fallbacks are chosen to keep the two reviewers independent. The actual fallback is recorded in the live event log and final example.
 
 This is fault tolerance, not a promise of zero provider outages. Cloudflare quotas, capacity, model access, and rate limits can still interrupt a session. The app never disguises a total failure as a completed round.
+
+## Open experimental mode
+
+The login gate and access-code checks have been removed in v1.3.0. The dashboard connects automatically and the API endpoints are publicly accessible to anyone with the Worker URL.
+
+**This is not safe as a private production deployment.** Anyone who finds or shares the URL can trigger model calls and consume the account's Workers AI allocation. The Cloudflare variable ACADEMY_ACCESS_CODE may remain in the dashboard but is no longer read by the application. Do not put any real API token, Cloudflare account token, or password in the source code.
 
 ## UI and motion
 
@@ -47,20 +55,14 @@ The interface uses a restrained dark-olive learning-lab identity, high-contrast 
 
 The AI binding is configured in wrangler.toml. No custom domain or D1 database is required for the first deployment.
 
-### Required secret
-
-In Cloudflare > Workers & Pages > mini-ai-academy > Settings > Variables and Secrets, add:
-
-- ACADEMY_ACCESS_CODE: a long random private access code.
-
-Do not put the value into GitHub files, source code, screenshots, or chat.
-
-## Optional variables
+## Optional model variables
 
 - STUDENT_MODEL
 - TEACHER_A_MODEL
 - TEACHER_B_MODEL
 - STUDENT_LORA_ID (only after uploading a compatible fine-tune adapter)
+
+Do not add any passwords or tokens to GitHub source files.
 
 ## Cost and limits
 
