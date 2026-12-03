@@ -1,0 +1,52 @@
+name: Mini AI Academy training validation
+
+on:
+  push:
+    paths:
+      - "training/**"
+      - "src/advanced-challenges.js"
+      - "test/advanced-challenges.test.js"
+      - "package.json"
+      - ".github/workflows/training-validation.yml"
+  pull_request:
+    paths:
+      - "training/**"
+      - "src/advanced-challenges.js"
+      - "test/advanced-challenges.test.js"
+      - "package.json"
+      - ".github/workflows/training-validation.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run Academy tests
+        run: npm test
+      - name: Compile the training script
+        run: python -m py_compile training/train.py
+      - name: Validate notebook JSON and Python cells
+        run: |
+          python - <<'PY'
+          import ast
+          import json
+          from pathlib import Path
+
+          notebook = json.loads(Path("training/kaggle_gemma2_lora.ipynb").read_text(encoding="utf-8"))
+          assert notebook.get("nbformat") == 4
+          for number, cell in enumerate(notebook.get("cells", []), start=1):
+              if cell.get("cell_type") != "code":
+                  continue
+              source = "".join(cell.get("source", []))
+              stripped = source.lstrip()
+              if stripped.startswith("!"):
+                  continue
+              ast.parse(source, filename=f"notebook-cell-{number}")
+          print("Notebook JSON and Python cells are valid.")
+          PY
