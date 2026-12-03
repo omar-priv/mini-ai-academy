@@ -367,7 +367,7 @@ const GENERATED_CHALLENGES = TRACKS.flatMap((track, trackIndex) =>
         subcategory: track.subcategory,
         difficulty: number <= 10 ? "hard" : "expert",
         prompt: task + "\n\nالحالة التطبيقية:\n" + challengeScenario +
-          "\n\nالمطلوب: حلّل المشكلة خطوة بخطوة، اذكر الافتراضات، قارن البدائل، وضّح حدود استنتاجك، وقدّم نتيجة قابلة للتحقق.",
+          "\n\nالمطلوب: حلّل المشكلة، اذكر الافتراضات، قارن البدائل، وضّح حدود استنتاجك، وقدّم نتيجة قابلة للتحقق مع شرح موجز للمنهج.",
         rubric: track.rubric,
         source: "advanced-question-bank-v1"
       };
