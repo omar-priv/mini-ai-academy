@@ -5,7 +5,7 @@ on:
     paths:
       - "training/**"
       - "src/advanced-challenges.js"
-      - "test/advanced-challenges.test.js"
+      - "test/**"
       - "package.json"
       - ".github/workflows/training-validation.yml"
   pull_request:
