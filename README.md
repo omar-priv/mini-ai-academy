@@ -6,7 +6,7 @@ Arabic-first cloud learning lab for software engineering and evidence-based psyc
 
 - 500 advanced challenges: exactly 250 programming/software-engineering and 250 psychology.
 - Cloudflare Workers AI keeps the existing Gemma 4 / GLM / Qwen models as cloud teachers and reviewers.
-- The teacher correction panel supports another practice attempt and human-approved answer collection.
+- The teacher correction panel supports another practice attempt and human-approved answer collection. Previously saved browser examples remain available in a review queue; you can load them, verify/correct the answer, and approve them instead of discarding old work.
 - Training data is exported separately as JSONL; practice and teacher feedback do not themselves change any model weights.
 - The recommended trainable student is Google Gemma 2B Instruct with a small LoRA adapter.
 - Once trained and uploaded, the student runs on Cloudflare through `@cf/google/gemma-2b-it-lora`. The existing teacher models stay unchanged.
