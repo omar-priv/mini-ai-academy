@@ -1,0 +1,1 @@
+window.ACADEMY_CONFIG = { API_BASE: window.location.origin };\n
