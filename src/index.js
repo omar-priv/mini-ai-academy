@@ -7,7 +7,7 @@ const DEFAULTS = {
   teacherA: "@cf/zai-org/glm-4.7-flash",
   teacherB: "@cf/qwen/qwen3.8-27b"
 };
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
