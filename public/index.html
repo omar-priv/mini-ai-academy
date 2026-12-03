@@ -22,12 +22,12 @@
     <div class="intro-copy">
       <p class="eyebrow"><span class="eyebrow-mark"></span> CLOUD LEARNING STUDIO <span class="eyebrow-divider">/</span> مساحة تجارب حيّة</p>
       <h1>الفكرة تبدأ بسؤال.<br><span>والإجابة تتحسّن بالنقد.</span></h1>
-      <p class="intro-text">طالب يحاول، معلّمان يراجعان، ونتيجة واضحة تقدر تفحصها قبل ما تتحوّل لبيانات تدريب.</p>
+      <p class="intro-text">طالب يحاول، معلّمان يراجعان، وتصحيح بشري يتحوّل إلى بيانات صالحة لتدريب أوزان نموذج مستقل.</p>
     </div>
     <aside class="intro-note">
       <span class="note-label">QUESTION LIBRARY</span>
-      <strong id="challengeCount">64 تحدياً</strong>
-      <span>أسئلة بمستويات مختلفة ومعايير تصحيح داخلية</span>
+      <strong id="challengeCount">500 سؤال</strong>
+      <span>250 برمجة وهندسة برمجيات · 250 علم نفس</span>
     </aside>
   </section>
 
@@ -36,26 +36,22 @@
       <span class="section-number">01</span>
       <div>
         <h2 id="launchTitle">حضّر جولة جديدة</h2>
-        <p>اختَر المجال والمستوى، أو اكتب سؤالاً خاصاً فيك.</p>
+        <p>اختَر مجالاً صعباً، أو اكتب سؤالاً خاصاً فيك.</p>
       </div>
     </div>
     <div class="launch-fields">
       <div class="field">
         <label for="topic">مجال التحدّي</label>
         <select id="topic">
-          <option value="programming">برمجة وحل أخطاء</option>
-          <option value="logic">منطق واستدلال</option>
-          <option value="arabic">لغة عربية</option>
-          <option value="general">معرفة عامة</option>
+          <option value="programming">البرمجة وهندسة البرمجيات</option>
+          <option value="psychology">علم النفس</option>
         </select>
       </div>
       <div class="field">
         <label for="difficulty">مستوى الصعوبة</label>
         <select id="difficulty">
-          <option value="easy">أساسي</option>
-          <option value="medium" selected>متوسط</option>
           <option value="hard">متقدم</option>
-          <option value="expert">خبير</option>
+          <option value="expert" selected>خبير</option>
         </select>
       </div>
       <div class="field question-field">
@@ -141,7 +137,7 @@
     <div class="dataset-copy">
       <span class="dataset-overline">TRAINING DATA</span>
       <h2>البيانات اللي تستاهل تنحفظ</h2>
-      <p>راجع النتيجة بنفسك، واحفظ المثال المقبول أو صدّر ملف JSONL لاستخدامه لاحقاً في التدريب.</p>
+      <p>احفظ المحاولات للمراجعة، واعتمد الإجابة المصححة بشرياً فقط عند تجهيز بيانات تدريب فعلية.</p>
       <small id="saveStatus">اتصل بالمختبر أولاً.</small>
     </div>
     <div class="dataset-actions">
@@ -151,9 +147,50 @@
     </div>
   </section>
 
+  <section class="panel correction-panel" id="correctionPanel" hidden aria-labelledby="correctionTitle">
+    <div class="section-heading compact">
+      <span class="section-number">04</span>
+      <div><h2 id="correctionTitle">تصحيح المعلم وزيادة التدريب</h2><p>اكتب سبب الخطأ والإجابة الصحيحة. زر زيادة التدريب يجعل الطالب يعيد الحل، لكنه لا يغيّر أوزان النموذج بعد.</p></div>
+    </div>
+    <div class="launch-fields correction-fields">
+      <div class="field"><label for="teacherFeedback">ليش الإجابة غلط؟ وما القاعدة التي يجب أن يتعلمها؟</label><textarea id="teacherFeedback" rows="4" placeholder="اشرح الخطأ والسبب والطريقة الصحيحة..."></textarea></div>
+      <div class="field"><label for="teacherAnswer">الإجابة المرجعية الصحيحة <span>مطلوبة للاعتماد</span></label><textarea id="teacherAnswer" rows="4" placeholder="اكتب الحل الصحيح الذي راجعته بنفسك..."></textarea></div>
+    </div>
+    <div class="launch-footer">
+      <div class="save-rule"><small id="correctionStatus">تظهر هذه المساحة بعد انتهاء الجولة. الاعتماد البشري هو الذي يسمح بإدخال الإجابة إلى Dataset.</small></div>
+      <div class="actions"><button class="button button-outline" id="extraTraining" disabled>زيادة تدريب الطالب</button><button class="button button-primary" id="approveTraining" disabled>اعتماد الإجابة لبيانات التدريب</button></div>
+    </div>
+  </section>
+
+  <section class="panel training-panel" aria-labelledby="trainingTitle">
+    <div class="activity-heading">
+      <div class="section-heading compact"><span class="section-number">05</span><div><h2 id="trainingTitle">مختبر تدريب الأوزان</h2><p>جهّز بيانات معتمدة، ثم درّب Qwen3.5-4B على GPU سحابي.</p></div></div>
+      <span class="activity-caption">REAL FINE-TUNING</span>
+    </div>
+    <div class="training-stats">
+      <div><span>أسئلة البنك</span><strong id="bankTotal">500</strong></div>
+      <div><span>أمثلة معتمدة محلياً</span><strong id="trainingCount">0</strong></div>
+      <div><span>أسئلة مخصصة</span><strong id="customQuestionCount">0</strong></div>
+      <div><span>النموذج المستهدف</span><strong>Qwen3.5-4B</strong></div>
+    </div>
+    <p class="training-note">المحاولة والمراجعة داخل الموقع لا تعدّلان الأوزان. زر التصدير ينتج بيانات SFT فقط؛ ملف النموذج المعدّل ينتج بعد تشغيل Fine-tuning على GPU.</p>
+    <div class="dataset-actions"><button id="exportTraining" class="button button-primary">تنزيل بيانات التدريب المعتمدة</button></div>
+    <div class="custom-question-form">
+      <h3>إضافة سؤال جديد للبنك</h3>
+      <div class="launch-fields">
+        <div class="field"><label for="customTopic">المجال</label><select id="customTopic"><option value="programming">برمجة</option><option value="psychology">علم النفس</option></select></div>
+        <div class="field"><label for="customDifficulty">الصعوبة</label><select id="customDifficulty"><option value="hard">متقدم</option><option value="expert" selected>خبير</option></select></div>
+      </div>
+      <div class="field"><label for="customPrompt">السؤال</label><textarea id="customPrompt" rows="3" placeholder="اكتب السؤال والتحدي..."></textarea></div>
+      <div class="field"><label for="customReference">الإجابة المرجعية</label><textarea id="customReference" rows="3" placeholder="اكتب إجابة صحيحة قابلة للتحقق..."></textarea></div>
+      <div class="field"><label for="customRubric">معيار التصحيح</label><textarea id="customRubric" rows="2" placeholder="ما العناصر التي يجب أن تتضمنها الإجابة؟"></textarea></div>
+      <div class="actions"><button id="addCustomQuestion" class="button button-outline">حفظ السؤال</button><small id="customQuestionStatus"></small></div>
+    </div>
+  </section>
+
   <footer class="footer">
     <span>MINI AI ACADEMY</span>
-    <span>نسخة <b>1.3.0</b> · الاستدلال والتدريب على السحابة</span>
+    <span>نسخة <b>1.4.0</b> · التدريب الفعلي عبر GPU خارجي</span>
   </footer>
 </main>
 
