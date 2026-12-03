@@ -215,7 +215,7 @@ function stripSearchMarkup(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, String.fromCharCode(34)).replace(/&#39;/g, String.fromCharCode(39)).replace(/\s+/g, " ").trim();
 }
 async function searchTeacherWeb(prompt) {
-  const query = String(prompt || "").replace(/\\s+/g, " ").slice(0, 240);
+  const query = String(prompt || "").replace(/\s+/g, " ").slice(0, 240);
   if (!query) return [];
   try {
     const response = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), { headers: { "Accept": "text/html", "User-Agent": "Mozilla/5.0 Mini-Academy/1.0" } });
