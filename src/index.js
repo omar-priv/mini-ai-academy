@@ -279,7 +279,11 @@ async function arena(request, env) {
             : [primaryModel, models.student, models.teacherA];
         const usedElsewhere = new Set(Object.values(usedModels));
         const candidates = [...new Set(roleOrder)].sort((left, right) => {
-          if (role === "student" || (role === "teacherA" && streamId === "teacherA") || role === "teacherB") return 0;
+          if (role === "student" || (role === "teacherA" && streamId === "teacherA")) return 0;
+          if (role === "teacherB") {
+            const teacherAModels = new Set([usedModels.teacherA, usedModels.teacherReference].filter(Boolean));
+            return Number(teacherAModels.has(left)) - Number(teacherAModels.has(right));
+          }
           return Number(usedElsewhere.has(left)) - Number(usedElsewhere.has(right));
         });
         let lastError = "";
@@ -422,6 +426,9 @@ async function arena(request, env) {
 
         progressExample.messages.push({ role: "teacher_b_review", content: reviewB });
         const judge = parseJudge(reviewB);
+        const teacherAModel = usedModels.teacherA || usedModels.teacherReference || models.teacherA;
+        const teacherBModel = usedModels.teacherB || models.teacherB;
+        const independentReviewer = teacherBModel !== teacherAModel && teacherBModel !== usedModels.teacherReference;
         if (!judge) {
           throw new Error("المعلّم B لم يُرجع تقييماً منظماً صالحاً. لم نعتمد النتيجة ولم نحفظ المثال.");
         }
@@ -431,7 +438,7 @@ async function arena(request, env) {
           explanation: judge.explanation || String(teacherReference?.explanation || ""),
           whyThis: judge.whyThis || String(teacherReference?.why_this || ""),
           whyNot: judge.whyNot || String(teacherReference?.why_not || ""),
-          answerVerified: judge.referenceVerified === true && judge.confidence >= 0.72,
+          answerVerified: independentReviewer && judge.referenceVerified === true && judge.confidence >= 0.72,
           confidence: judge.confidence
         };
         const example = {
@@ -444,6 +451,7 @@ async function arena(request, env) {
           teacherReference: { ...teacherReference, answer: teacherReferenceAnswer, model: usedModels.teacherReference || models.teacherA },
           researchSources,
           teacherCorrection,
+          independentReviewer,
           autoTeacherVerified: teacherCorrection.answerVerified && teacherCorrection.answer.length > 20,
           messages: [
             { role: "user", content: prompt },
