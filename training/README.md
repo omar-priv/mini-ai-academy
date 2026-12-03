@@ -1,49 +1,67 @@
-# تدريب Gemma 2B بإضافة LoRA وربطها بـCloudflare
+# تدريب Mistral 7B بإضافة LoRA وربطها بـCloudflare
 
-هاي الطريقة الأخف المناسبة للمشروع. بتدرّب أوزان LoRA حقيقية على Gemma 2B Instruct، وبعدها بتشغّل الإضافة على Cloudflare نفسه. نماذج Cloudflare الحالية بتشتغل كمعلمين؛ التدريب لا يعدّل أوزان Gemma 4 أو GLM أو Qwen المستضافة.
+**النموذج المستهدف:** `mistralai/Mistral-7B-Instruct-v0.2`
 
-## المتطلبات المجانية
+**نموذج التشغيل بعد الرفع:** `@cf/mistral/mistral-7b-instruct-v0.2-lora`
 
-- حساب Kaggle مع GPU متاح. Kaggle يوفر خيار P100 مجاني أحياناً، لكن ممكن يكون في انتظار أو حدود استخدام.
-- حساب Hugging Face مجاني. لازم تقبل شروط نموذج Google Gemma 2B Instruct قبل تنزيله.
-- أنشئ Hugging Face read token وضعه في Kaggle Notebook Secrets تحت الاسم `HF_TOKEN`. لا تضعه في GitHub أو داخل الملف.
-- ملف JSONL صادر من زر «تنزيل بيانات التدريب المعتمدة» في الأكاديمية. الملف يجب أن يحتوي 20 مثالاً معتمداً على الأقل، والأفضل مئات الأمثلة المتنوعة.
+هذا هو المسار الصحيح حالياً لربط أوزان LoRA مدرّبة مع Cloudflare. اخترناه بدل Gemma 2B لأن Cloudflare أعلن إيقاف `@cf/google/gemma-2b-it-lora` بتاريخ 20 نوفمبر 2026. لا تستخدم دفتر Gemma القديم.
 
-## خطوات التدريب
+## شو اللي بتتغير أوزانه؟
 
-1. من الأكاديمية اعتمد إجابات صحيحة بعد مراجعتها، أو حمّل أمثلة قديمة من قائمة «مراجعة مثال قديم محفوظ» وصححها قبل اعتمادها، ثم نزّل بيانات التدريب.
-2. افتح [Kaggle Notebooks](https://www.kaggle.com/code) وأنشئ Notebook جديد.
-3. من Settings اختَر Accelerator = GPU، وأضف ملف JSONL من Add Input.
-4. افتح هذا الملف في المستودع: `training/kaggle_gemma2_lora.ipynb` وانسخ خلاياه إلى Notebook جديد، أو استورده كـNotebook.
-5. أضف HF_TOKEN إلى Notebook Secrets ثم نفّذ الخلايا بالترتيب.
-6. الناتج ZIP يحتوي `adapter_config.json` و`adapter_model.safetensors`.
+LoRA يدرّب مصفوفات إضافية صغيرة متصلة بطبقات النموذج، بينما أوزان Mistral الأساسية تظل ثابتة. هذي أوزان مدرّبة فعلياً وليست مجرد ملف أسئلة. الخيار أخف بكثير من إعادة تدريب جميع أوزان 7B.
 
-النموذج الأساسي هو `google/gemma-2-2b-it`، وإعداد LoRA هو rank 8 وq_proj/v_proj. قاعدة Gemma تبقى محفوظة، بينما تتغير أوزان الإضافة. هذه Fine-tuning فعلية وليست مجرد حفظ أسئلة.
+إعدادات Adapter:
+- الأساس: Mistral 7B Instruct v0.2.
+- LoRA rank: 8.
+- الطبقات: `q_proj` و`v_proj`.
+- لا نستخدم quantization أثناء التدريب؛ Cloudflare يشترط Adapter متوافقاً مع قاعدة غير مكمّمة.
+- الناتج ملفان: `adapter_config.json` و`adapter_model.safetensors`، والحد الأعلى لحجم ملف الأوزان 300MB.
 
-## رفع النموذج وتشغيله داخل الأكاديمية
+## التدريب المجاني على Kaggle
 
-بعد فك ضغط ZIP على Windows، تأكد أن المجلد الناتج اسمه cloudflare_adapter ويحتوي الملفين المطلوبين:
+جهازك المحلي لا يدخل بالتدريب. استخدم Kaggle Notebook:
+
+1. افتح [Kaggle Notebooks](https://www.kaggle.com/code) وأنشئ Notebook جديد.
+2. من Settings اختر **Accelerator = T4 x2**. المطلوب بطاقتا T4، وكل بطاقة فيها 16GB VRAM.
+3. أضف ملف `mini-ai-academy-training.jsonl` الذي نزّلته من الأكاديمية عبر Add Input.
+4. افتح `training/kaggle_mistral7b_lora.ipynb`، وانسخ خلاياه إلى Notebook أو استورده، ثم شغّلها بالترتيب.
+5. الدفتر يستخدم FSDP2 لتوزيع أجزاء النموذج بين البطاقتين. البطاقتان ليستا ذاكرة واحدة مشتركة؛ توزيع النموذج يتم أثناء التدريب.
+6. يحتاج ملف البيانات إلى 20 مثالاً بشرياً معتمداً على الأقل، والأفضل مئات الأمثلة الجديدة والمتنوعة.
+
+ما في Hugging Face token مطلوب؛ مستودع Mistral Instruct v0.2 عام وترخيصه Apache 2.0. لا تضع أي مفاتيح سرية في Notebook أو GitHub.
+
+Kaggle أوقف P100 في سبتمبر 2026 وذكر أن T4 x2 هو الخيار المتبقي في Notebook accelerator. توفر GPU والحصة المجانية ممكن يتغيروا. إعداد FSDP2 هنا محاولة عملية ضمن المجاني، وليس ضماناً أن كل جلسة ستكفي أو لن تواجه ضغط ذاكرة. إذا ظهر OOM، لا تنتقل لخدمة مدفوعة؛ أوقف الجلسة وخفّض `--max-length` إلى 256 أو جرّب لاحقاً عندما تتوفر الموارد.
+
+## ربط الأوزان بالنموذج
+
+بعد اكتمال التدريب وتنزيل ZIP:
+
+1. فك ضغط الملف على Windows، وتأكد أن المجلد اسمه `cloudflare_adapter` وفيه الملفان المطلوبان.
+2. افتح PowerShell داخل مجلد المشروع.
+3. سجل دخول Wrangler إلى حساب Cloudflare إذا لم تكن مسجلاً.
+4. نفّذ:
 
 ```powershell
-./training/upload_to_cloudflare.ps1 -FinetuneName academy-gemma-round1 -AdapterPath ./cloudflare_adapter
+./training/upload_to_cloudflare.ps1 -FinetuneName academy-mistral-round1 -AdapterPath ./cloudflare_adapter
 ```
 
-تأكد أنك مسجل دخول Wrangler إلى حساب Cloudflare. سيُنشئ الأمر Fine-tune ويرفع ملفات الإضافة إلى:
-`@cf/google/gemma-2b-it-lora`
+5. انسخ Fine-tune ID الذي يظهر.
+6. افتح Cloudflare Worker > Settings > Variables and Secrets وأضف:
+   - Name: `STUDENT_LORA_ID`
+   - Value: الـFine-tune ID الذي أعطاك Wrangler
+7. أعد نشر Worker. الأكاديمية ستحوّل الطالب تلقائياً إلى `@cf/mistral/mistral-7b-instruct-v0.2-lora`. نماذج المعلمين الحالية تظل كما هي.
 
-بعد نجاح الرفع، انسخ Fine-tune ID الذي يظهر. من Cloudflare Dashboard افتح Worker ثم Settings > Variables and Secrets، وأضف:
+## كيف نتأكد إن التدريب تعلّم؟
 
-- Variable name: `STUDENT_LORA_ID`
-- Value: Fine-tune ID الذي أعطاك Wrangler
+- لا تعتمد على نتيجة نفس أسئلة التدريب.
+- احتفظ بمجموعة أسئلة اختبار لا تدخل في التدريب.
+- قارن Mistral قبل التدريب وبعده على مسائل جديدة للبرمجة وعلم النفس.
+- راجع الدقة، وحالات الفشل، واختبارات الكود الفعلية.
+- أعد التدريب على أمثلة صحيحة جديدة فقط. تكرار نفس 500 سؤال أو نسخ إجابات خاطئة قد يسبب حفظاً أو يضعف النموذج.
 
-بعد إعادة النشر، Worker يحوّل دور الطالب تلقائياً إلى `@cf/google/gemma-2b-it-lora` مع الإضافة المدربة. المعلّمان A وB يظلان على نماذجهما الحالية. لا تغيّر متغيرات المعلمين.
+## حدود واضحة
 
-Cloudflare يطلب ملفين بأسماء دقيقة، adapter أقل من 300MB، ونوع Gemma، ويستضيف inference عبر نموذج Gemma 2B المخصص لـLoRA. خاصية LoRA موصوفة حالياً كـOpen Beta؛ راجع حدودها قبل الرفع.
-
-## ملاحظات مهمة
-
-- زر «زيادة تدريب الطالب» يعيد المحاولة باستخدام شرح المعلم؛ لا يغيّر الأوزان مباشرة.
-- تغيير الأوزان يحدث فقط عند تشغيل Notebook ثم رفع Adapter الناتج.
-- لا تدرب على كل المحاولات الخاطئة؛ استخدم الإجابة المرجعية البشرية الصحيحة فقط.
-- لا تكرر نفس الأسئلة مئات المرات بهدف الوصول إلى 100؛ الاختبار بأسئلة جديدة هو مقياس التحسن.
-- ما في GPU مجاني مضمون يومياً، وما في أي دفع تلقائي أو خدمة مدفوعة مفعّلة من هذا المشروع.
+- هذا تدريب LoRA حقيقي، لكنه لا يغيّر كل أوزان Mistral الأساسية.
+- Cloudflare LoRA موصوف كميزة Open Beta وقد تتغير نماذجها وحدودها.
+- لن يتغيّر النموذج المستضاف قبل تشغيل Notebook ورفع الـAdapter وإضافة `STUDENT_LORA_ID`.
+- إذا لم تتوفر Kaggle T4 x2 مجاناً، ما في تدريب سحابي مضمون بلا GPU أو تكلفة. لا يستطيع لابتوب Windows ذي 4GB RAM تنفيذ هذا التدريب محلياً.
