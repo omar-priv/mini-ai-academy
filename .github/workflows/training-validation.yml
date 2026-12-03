@@ -4,7 +4,8 @@ on:
   push:
     paths:
       - "training/**"
-      - "src/advanced-challenges.js"
+      - "src/**"
+      - "public/**"
       - "test/**"
       - "package.json"
       - ".github/workflows/training-validation.yml"
