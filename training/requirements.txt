@@ -1,7 +1,7 @@
-unsloth
-unsloth_zoo
-trl
-datasets
-transformers>=5.0.0
-accelerate
-bitsandbytes
+transformers>=4.45,<5
+peft>=0.13
+accelerate>=1.0
+datasets>=3
+safetensors>=0.4
+sentencepiece
+huggingface_hub
