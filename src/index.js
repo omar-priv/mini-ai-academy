@@ -8,8 +8,10 @@ let schemaPromise;
 async function schema(env){if(!env.DB)return false;if(!schemaPromise)schemaPromise=(async()=>{await env.DB.prepare("CREATE TABLE IF NOT EXISTS examples(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,topic TEXT,payload TEXT NOT NULL,quality_status TEXT NOT NULL DEFAULT 'human-approved')").run();await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)").run()})().catch(e=>{schemaPromise=null;throw e});await schemaPromise;return true}
 async function callAI(env,modelId,messages,onToken,maxTokens=500){
  if(!env.AI||typeof env.AI.run!=="function")throw Error("Workers AI binding مش مفعّل.");
- const options={messages,stream:true,max_completion_tokens:maxTokens,temperature:0.35};
+ const options={messages,stream:true,max_tokens:maxTokens,temperature:0.35};
  if(modelId.includes("gemma-4")){
+  delete options.max_tokens;
+  options.max_completion_tokens=maxTokens;
   options.chat_template_kwargs={enable_thinking:false};
  }
  if(modelId.includes("-lora")){
