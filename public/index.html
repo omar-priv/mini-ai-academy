@@ -1,36 +1,168 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101522"><title>Mini AI Academy</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101713">
+<meta name="description" content="Mini AI Academy — مختبر سحابي لتجربة الطالب ومراجعة المعلّمين وبناء أمثلة تعليمية عالية الجودة.">
+<title>Mini AI Academy — مختبر التعلّم</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><span class="mark">م</span><div><b>Mini AI Academy</b><small>مختبر المعلّم والطالب</small></div></div>
-  <div class="connect"><input id="access" type="password" placeholder="رمز الدخول"><button id="connect">اتصال</button><span id="status">غير متصل</span></div>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="Mini AI Academy">
+    <span class="brand-mark">م</span>
+    <span class="brand-copy"><strong>Mini AI Academy</strong><small>مختبر التعلّم الذكي</small></span>
+  </a>
+  <div class="connection">
+    <label class="sr-only" for="access">رمز الدخول</label>
+    <input id="access" type="password" autocomplete="current-password" placeholder="رمز الدخول">
+    <button id="connect" class="button button-small">اتصال</button>
+    <span id="status" class="connection-state" role="status">غير متصل</span>
+  </div>
 </header>
-<main class="wrap">
-  <section class="hero"><div><small>CLOUD-FIRST · LIGHTWEIGHT</small><h1>راقب التعلّم وهو بصير.</h1><p>المعلّم يوجّه، الطالب يحاول، والنظام بعرض كل خطوة مباشرة.</p></div><div class="chip">0<small>نماذج على جهازك</small></div></section>
-  <section class="panel controls">
-    <div class="field"><label>مجال التحدّي</label><select id="topic"><option value="programming">برمجة وحل أخطاء</option><option value="logic">منطق واستدلال</option><option value="arabic">لغة عربية</option><option value="general">معرفة عامة</option></select></div>
-    <div class="field grow"><label>سؤال اختياري</label><textarea id="prompt" rows="2" placeholder="اتركه فارغاً لتوليد تحدٍ تلقائياً، أو اكتب تحديك..."></textarea></div>
-    <div class="buttons"><button class="primary" id="auto">ولّد تحدياً وابدأ</button><button class="secondary" id="manual">ابدأ بالسؤال</button><button class="quiet" id="stop" disabled>إيقاف</button></div>
-    <label class="check"><input type="checkbox" id="autoApprove"> حفظ تلقائي للأمثلة فقط عند تقييم ACCEPT ودرجة 85 أو أعلى</label>
+
+<main class="page">
+  <section class="intro">
+    <div class="intro-copy">
+      <p class="eyebrow"><span class="eyebrow-mark"></span> CLOUD LEARNING STUDIO <span class="eyebrow-divider">/</span> مساحة تجارب حيّة</p>
+      <h1>الفكرة تبدأ بسؤال.<br><span>والإجابة تتحسّن بالنقد.</span></h1>
+      <p class="intro-text">طالب يحاول، معلّمان يراجعان، ونتيجة واضحة تقدر تفحصها قبل ما تتحوّل لبيانات تدريب.</p>
+    </div>
+    <aside class="intro-note">
+      <span class="note-label">QUESTION LIBRARY</span>
+      <strong id="challengeCount">64 تحدياً</strong>
+      <span>أسئلة بمستويات مختلفة ومعايير تصحيح داخلية</span>
+    </aside>
   </section>
-  <section class="stats">
-    <div class="panel stat"><small>الأحداث</small><b id="events">0</b></div>
-    <div class="panel stat"><small>الوقت</small><b id="elapsed">00:00</b></div>
-    <div class="panel stat"><small>أمثلة محفوظة</small><b id="saved">—</b></div>
-    <div class="panel stat"><small>حالة الجلسة</small><b id="state">جاهز</b></div>
+
+  <section class="launch panel" aria-labelledby="launchTitle">
+    <div class="section-heading">
+      <span class="section-number">01</span>
+      <div>
+        <h2 id="launchTitle">حضّر جولة جديدة</h2>
+        <p>اختَر المجال والمستوى، أو اكتب سؤالاً خاصاً فيك.</p>
+      </div>
+    </div>
+    <div class="launch-fields">
+      <div class="field">
+        <label for="topic">مجال التحدّي</label>
+        <select id="topic">
+          <option value="programming">برمجة وحل أخطاء</option>
+          <option value="logic">منطق واستدلال</option>
+          <option value="arabic">لغة عربية</option>
+          <option value="general">معرفة عامة</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="difficulty">مستوى الصعوبة</label>
+        <select id="difficulty">
+          <option value="easy">أساسي</option>
+          <option value="medium" selected>متوسط</option>
+          <option value="hard">متقدم</option>
+          <option value="expert">خبير</option>
+        </select>
+      </div>
+      <div class="field question-field">
+        <label for="prompt">سؤال مخصّص <span>اختياري</span></label>
+        <textarea id="prompt" rows="2" placeholder="اتركه فارغاً ليختار المختبر سؤالاً من المكتبة..."></textarea>
+      </div>
+    </div>
+    <div class="launch-footer">
+      <div class="save-rule">
+        <label class="check">
+          <input type="checkbox" id="autoApprove">
+          <span><strong>الحفظ التلقائي</strong><small>فقط عند ACCEPT ودرجة 85 أو أعلى</small></span>
+        </label>
+      </div>
+      <div class="actions">
+        <button class="button button-primary" id="auto">ولّد تحدياً وابدأ <span aria-hidden="true">←</span></button>
+        <button class="button button-outline" id="manual">ابدأ بسؤالي</button>
+        <button class="button button-stop" id="stop" disabled>إيقاف</button>
+      </div>
+    </div>
+    <p id="challengeMeta" class="challenge-meta" aria-live="polite"></p>
   </section>
-  <section class="arena">
-    <article class="panel agent student"><div class="agentHead"><span class="avatar green">ط</span><div><b>الطالب</b><small id="studentModel">نموذج سحابي</small></div><em>STUDENT</em></div><div id="studentFeed" class="feed"><div class="empty">محاولة الطالب رح تظهر هون.</div></div></article>
-    <article class="panel agent teacher"><div class="agentHead"><span class="avatar blue">م</span><div><b>المعلّمان</b><small id="teacherModels">المعلّم A + B</small></div><em>TEACHERS</em></div><div id="teacherFeed" class="feed"><div class="empty">المراجعة والتقييم رح يظهروا هون.</div></div></article>
+
+  <section class="session-strip" aria-label="حالة الجولة">
+    <div class="session-item"><span>الأحداث</span><strong id="events">0</strong></div>
+    <div class="session-item"><span>وقت الجولة</span><strong id="elapsed">00:00</strong></div>
+    <div class="session-item"><span>أمثلة محفوظة</span><strong id="saved">—</strong></div>
+    <div class="session-status"><span class="status-dot"></span><span>حالة الجلسة</span><strong id="state">جاهز</strong></div>
   </section>
-  <section class="panel timeline"><div class="sectionHead"><div><b>سجل الأحداث المباشر</b><small>التسلسل الكامل للجلسة</small></div><em id="live">IDLE</em></div><div id="log" class="log"><div class="empty">ابدأ جلسة عشان تظهر الأحداث.</div></div></section>
-  <section class="panel bottom"><div><b>بيانات التدريب</b><p>راجع الأمثلة. الحفظ اليدوي متاح، والتصدير بصيغة JSONL لاستخدامها في Kaggle.</p><small id="saveStatus">اتصل بالخادم أولاً.</small></div><div class="buttons"><button id="save" class="secondary" disabled>احفظ المثال الحالي</button><button id="export" class="quiet">تصدير المثال الحالي</button><button id="exportAll" class="quiet">تنزيل كل الأمثلة</button></div></section>
-  <footer>Mini AI Academy · v1.0.1 · لا تشغيل نماذج أو تدريب محلي</footer>
+
+  <section class="arena-section">
+    <div class="arena-heading">
+      <div class="section-heading compact">
+        <span class="section-number">02</span>
+        <div><h2>ساحة المراجعة</h2><p>كل إجابة وملاحظة بتظهر هون مباشرة.</p></div>
+      </div>
+      <span id="live" class="live-state">IDLE</span>
+    </div>
+
+    <div class="arena">
+      <article class="agent student" id="studentAgent">
+        <header class="agent-header">
+          <div class="agent-identity">
+            <span class="agent-symbol student-symbol">ط</span>
+            <span><strong>الطالب</strong><small id="studentModel">نموذج سحابي</small></span>
+          </div>
+          <span class="agent-role">STUDENT</span>
+        </header>
+        <div id="studentFeed" class="feed" aria-live="polite">
+          <div class="empty"><strong>بانتظار المحاولة الأولى</strong><span>إجابة الطالب رح تظهر هون، وبعدها بنشوف كيف حسّنها.</span></div>
+        </div>
+      </article>
+
+      <article class="agent teachers" id="teacherAgent">
+        <header class="agent-header">
+          <div class="agent-identity">
+            <span class="agent-symbol teacher-symbol">م</span>
+            <span><strong>المعلّمان</strong><small id="teacherModels">المعلّم A + B</small></span>
+          </div>
+          <span class="agent-role">REVIEW PANEL</span>
+        </header>
+        <div id="teacherFeed" class="feed" aria-live="polite">
+          <div class="empty"><strong>بانتظار المراجعة</strong><span>المعلّم A يراجع، والمعلّم B يقيّم الإجابة المحسّنة بشكل مستقل.</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="activity panel">
+    <div class="activity-heading">
+      <div class="section-heading compact">
+        <span class="section-number">03</span>
+        <div><h2>سجل الجولة</h2><p>تسلسل حقيقي للأحداث، مش بيانات تجريبية.</p></div>
+      </div>
+      <span class="activity-caption">LIVE TRACE</span>
+    </div>
+    <div id="log" class="log" aria-live="polite">
+      <div class="empty"><strong>السجل فاضي حالياً</strong><span>ابدأ جولة عشان نعرض مراحلها بالتسلسل.</span></div>
+    </div>
+  </section>
+
+  <section class="dataset">
+    <div class="dataset-copy">
+      <span class="dataset-overline">TRAINING DATA</span>
+      <h2>البيانات اللي تستاهل تنحفظ</h2>
+      <p>راجع النتيجة بنفسك، واحفظ المثال المقبول أو صدّر ملف JSONL لاستخدامه لاحقاً في التدريب.</p>
+      <small id="saveStatus">اتصل بالمختبر أولاً.</small>
+    </div>
+    <div class="dataset-actions">
+      <button id="save" class="button button-primary" disabled>احفظ المثال الحالي</button>
+      <button id="export" class="button button-outline">تصدير المثال الحالي</button>
+      <button id="exportAll" class="button button-text">تنزيل كل الأمثلة</button>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>MINI AI ACADEMY</span>
+    <span>نسخة <b>1.2.0</b> · الاستدلال والتدريب على السحابة</span>
+  </footer>
 </main>
-<script src="config.js"></script><script src="app.js"></script>
-</body></html>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
