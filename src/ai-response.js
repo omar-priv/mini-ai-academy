@@ -27,7 +27,7 @@ export function extractAIText(payload) {
   if (Array.isArray(payload)) return payload.map(extractAIText).join("");
   if (typeof payload !== "object") return "";
 
-  for (const value of [payload.response, payload.output_text, payload.text, payload.content, payload.message?.content]) {
+  for (const value of [payload.response, payload.token, payload.output_text, payload.text, payload.content, payload.message?.content]) {
     const text = asText(value);
     if (text.trim()) return text;
   }
@@ -61,17 +61,17 @@ export function extractAIText(payload) {
 function parseEventData(data) {
   const value = String(data ?? "").trim();
   if (!value || value === "[DONE]") return "";
+  let payload;
   try {
-    const payload = JSON.parse(value);
-    if (payload?.error) {
-      const message = typeof payload.error === "string" ? payload.error : payload.error.message;
-      if (message) throw new Error(message);
-    }
-    return extractAIText(payload);
-  } catch (error) {
-    if (error instanceof Error && error.message && !error.message.startsWith("Unexpected")) throw error;
+    payload = JSON.parse(value);
+  } catch {
     return value.startsWith("{") || value.startsWith("[") ? "" : value;
   }
+  if (payload?.error) {
+    const message = typeof payload.error === "string" ? payload.error : payload.error.message;
+    throw new Error(message || "Workers AI returned an error event.");
+  }
+  return extractAIText(payload);
 }
 
 export async function readAIStream(input, onChunk = () => {}) {
