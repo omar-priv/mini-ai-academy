@@ -175,6 +175,27 @@
     </div>
     <p class="training-note">المحاولة والمراجعة داخل الموقع لا تعدّلان الأوزان. زر التصدير ينتج بيانات SFT فقط؛ ملف النموذج المعدّل ينتج بعد تشغيل Fine-tuning على GPU.</p>
     <div class="dataset-actions"><button id="exportTraining" class="button button-primary">تنزيل بيانات التدريب المعتمدة</button></div>
+    <div class="auto-train-toolbar">
+      <h3>التدريب التلقائي المتتابع</h3>
+      <p>شغّل البنك كاملاً أو بنكك المستورد. كل سؤال يُحل ويُراجع ويُحفظ تلقائياً، وبعده ينتقل الموقع للسؤال التالي.</p>
+      <div class="auto-train-actions">
+        <button id="autoTrainBank" class="button button-primary">درّب بنك الأكاديمية · 500 سؤال</button>
+        <button id="autoTrainImported" class="button button-outline">درّب أسئلتي المحفوظة</button>
+        <button id="batchPause" class="button button-outline" disabled>إيقاف مؤقت</button>
+        <button id="batchStop" class="button button-stop" disabled>إيقاف التدريب</button>
+      </div>
+      <progress id="batchProgress" max="500" value="0"></progress>
+      <small id="batchStatus" aria-live="polite">جاهز للتدريب التلقائي.</small>
+    </div>
+    <div class="bank-import-form">
+      <h3>استيراد بنك أسئلة من ملف</h3>
+      <p>يدعم JSON وJSONL وCSV وTXT. الإجابة المرجعية اختيارية؛ المعلم يولّد حلاً مستقلاً ثم يراجعه المعلم الثاني.</p>
+      <div class="import-row">
+        <input type="file" id="questionBankFile" accept=".json,.jsonl,.csv,.txt,application/json,text/plain,text/csv">
+        <button id="importQuestionBank" class="button button-outline">استيراد الأسئلة</button>
+      </div>
+      <small id="importStatus"></small>
+    </div>
     <div class="custom-question-form">
       <h3>إضافة سؤال جديد للبنك</h3>
       <div class="saved-example-picker"><label for="savedExamplePicker">مراجعة مثال قديم محفوظ</label><select id="savedExamplePicker"><option value="">اختر محاولة سابقة...</option></select><button id="loadSavedExample" class="button button-outline">مراجعة المثال</button></div>
@@ -184,9 +205,9 @@
         <div class="field"><label for="customDifficulty">الصعوبة</label><select id="customDifficulty"><option value="hard">متقدم</option><option value="expert" selected>خبير</option></select></div>
       </div>
       <div class="field"><label for="customPrompt">السؤال</label><textarea id="customPrompt" rows="3" placeholder="اكتب السؤال والتحدي..."></textarea></div>
-      <div class="field"><label for="customReference">الإجابة المرجعية</label><textarea id="customReference" rows="3" placeholder="اكتب إجابة صحيحة قابلة للتحقق..."></textarea></div>
-      <div class="field"><label for="customRubric">معيار التصحيح</label><textarea id="customRubric" rows="2" placeholder="ما العناصر التي يجب أن تتضمنها الإجابة؟"></textarea></div>
-      <div class="actions"><button id="addCustomQuestion" class="button button-outline">حفظ السؤال</button><small id="customQuestionStatus"></small></div>
+      <div class="field"><label for="customReference">إجابة مرجعية اختيارية <span>المعلم يحل بنفسه، ويستخدمها فقط للمقارنة</span></label><textarea id="customReference" rows="2" placeholder="اتركها فارغة ليحل المعلم السؤال من معرفته..."></textarea></div>
+      <div class="field"><label for="customRubric">معيار التصحيح اختياري</label><textarea id="customRubric" rows="2" placeholder="معيار إضافي، إذا توفر..."></textarea></div>
+      <div class="actions"><button id="addCustomQuestion" class="button button-outline">حفظ السؤال ليحلّه المعلم</button><small id="customQuestionStatus"></small></div>
     </div>
   </section>
 
