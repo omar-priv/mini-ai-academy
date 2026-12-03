@@ -354,7 +354,7 @@ const SCENARIOS = [
   "حلّل المفاضلات طويلة الأمد، وحدد المعلومات الإضافية التي قد تغيّر قرارك."
 ];
 
-const CHALLENGES = TRACKS.flatMap((track, trackIndex) =>
+const GENERATED_CHALLENGES = TRACKS.flatMap((track, trackIndex) =>
   track.tasks.flatMap((task, taskIndex) =>
     track.cases.map((caseText, caseIndex) => {
       const number = taskIndex * track.cases.length + caseIndex + 1;
@@ -374,6 +374,21 @@ const CHALLENGES = TRACKS.flatMap((track, trackIndex) =>
     })
   )
 );
+
+// Keep every subject represented while enforcing the published 250/250 split.
+function balancedTopicBank(topic) {
+  const groups = TRACKS
+    .filter(track => track.topic === topic)
+    .map(track => GENERATED_CHALLENGES.filter(item => item.subcategory === track.subcategory));
+  const base = Math.floor(250 / groups.length);
+  const remainder = 250 % groups.length;
+  return groups.flatMap((group, index) => group.slice(0, base + (index < remainder ? 1 : 0)));
+}
+
+const CHALLENGES = [
+  ...balancedTopicBank("programming"),
+  ...balancedTopicBank("psychology")
+];
 
 export const ADVANCED_CHALLENGE_COUNT = CHALLENGES.length;
 
