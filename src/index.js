@@ -458,7 +458,7 @@ async function handle(request, env) {
     const approved = await env.DB.prepare("SELECT COUNT(*) AS n FROM training_examples").first();
     const questions = await env.DB.prepare("SELECT COUNT(*) AS n FROM custom_questions").first();
     const runs = await env.DB.prepare("SELECT COUNT(*) AS n FROM training_runs WHERE status='completed'").first();
-    return json({ database: true, approvedExamples: Number(approved?.n || 0), customQuestions: Number(questions?.n || 0), completedTrainingRuns: Number(runs?.n || 0), trainingBaseModel: "Qwen/Qwen3.5-4B", challengeCounts: getAdvancedChallengeCounts() });
+    return json({ database: true, approvedExamples: Number(approved?.n || 0), customQuestions: Number(questions?.n || 0), completedTrainingRuns: Number(runs?.n || 0), trainingBaseModel: "google/gemma-2-2b-it", trainingRuntimeModel: "@cf/google/gemma-2b-it-lora", trainingMethod: "LoRA", trainedStudentActive: !!env.STUDENT_LORA_ID, challengeCounts: getAdvancedChallengeCounts() });
   }
 
   if (url.pathname === "/api/training/export") {
