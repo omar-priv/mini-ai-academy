@@ -1,6 +1,6 @@
 import { extractAIText, readAIStream } from "./ai-response.js";
 import { CHALLENGE_COUNT } from "./challenges.js";
-import { chooseAdvancedChallenge, ADVANCED_CHALLENGE_COUNT, getAdvancedChallengeCounts } from "./advanced-challenges.js";
+import { chooseAdvancedChallenge, ADVANCED_CHALLENGE_COUNT, getAdvancedChallengeCounts, getAdvancedChallenges } from "./advanced-challenges.js";
 
 const DEFAULTS = {
   student: "@cf/google/gemma-4-26b-a4b-it",
@@ -453,6 +453,11 @@ async function handle(request, env) {
       version: VERSION,
       freeQuotaNote: "Workers AI free allocation is limited; requests may pause when the daily quota is exhausted."
     });
+  }
+  if (url.pathname === "/api/challenges" && request.method === "GET") {
+    const topic = url.searchParams.get("topic");
+    const validTopic = ["programming", "psychology"].includes(topic) ? topic : null;
+    return json({ questions: getAdvancedChallenges(validTopic), counts: getAdvancedChallengeCounts() });
   }
   if (url.pathname === "/api/arena" && request.method === "POST") return arena(request, env);
   if (url.pathname === "/api/examples" && request.method === "POST") {
