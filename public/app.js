@@ -35,22 +35,29 @@ async function eventData(e){
  }
  if(e.type==="token"){if(!streamNodes[e.stream])bubble(e.role,e.label,e.stream);streamNodes[e.stream].textContent+=e.text;const id=e.role==="student"?"studentFeed":"teacherFeed";$(id).scrollTop=$(id).scrollHeight;return}
  if(e.type==="message"){if(streamNodes[e.stream])streamNodes[e.stream].textContent=e.text;else bubble(e.role,e.label,e.stream||("m"+count)).textContent=e.text;log(e.label,e.summary||e.text.slice(0,130));return}
+ if(e.type==="saveWarning"){log("تنبيه الحفظ",e.message);return}
  if(e.type==="done"){
   lastExample=e.example;$("save").disabled=!lastExample;
   if($("correctionPanel"))$("correctionPanel").hidden=false;
-  if($("teacherFeedback"))$("teacherFeedback").value="";
-  if($("teacherAnswer"))$("teacherAnswer").value="";
-  if($("correctionStatus"))$("correctionStatus").textContent="اكتب التصحيح بنفسك. المحاولة الإضافية لا تغيّر الأوزان؛ الاعتماد البشري يحوّل الإجابة لبيانات تدريب.";
+  const reference=lastExample?.teacherCorrection||{};
+  if($("teacherFeedback"))$("teacherFeedback").value=[reference.explanation,reference.whyThis,reference.whyNot].filter(Boolean).join("\n\n");
+  if($("teacherAnswer"))$("teacherAnswer").value=reference.answer||"";
+  if($("correctionStatus"))$("correctionStatus").textContent=lastExample?.autoTeacherVerified?"المعلمان أنشآ وراجعا إجابة مرجعية؛ المثال دخل تلقائياً في بيانات التدريب.":"المحاولة محفوظة تلقائياً، لكن الإجابة المرجعية تحتاج مراجعة قبل إدخالها في التدريب.";
   refreshCorrectionButtons();
-  const j=e.judge;
-  if($("autoApprove").checked&&j?.verdict==="ACCEPT"&&j.score>=85){try{await localSave(lastExample);$("save").disabled=true;$("saveStatus").textContent="حُفظ المثال تلقائياً محلياً بعد اجتياز شرط الجودة."}catch(err){$("saveStatus").textContent="تعذّر الحفظ المحلي: "+err.message}}
-  else $("saveStatus").textContent="المثال جاهز للمراجعة والحفظ. التقييم: "+(j?.score??"غير متاح")+" / 100.";
+  try{
+   await localSave(lastExample);
+   $("save").disabled=true;
+   const verified=!!lastExample?.autoTeacherVerified;
+   const cloud=e.autoSaved?" وحُفظت نسخة D1 السحابية.":(e.saveResult?.localOnly?" التخزين السحابي غير مربوط، والنسخة المحلية محفوظة.":"");
+   $("saveStatus").textContent="حُفظت المحاولة تلقائياً"+(verified?" وهي مؤهلة للتدريب.":"، وتحتاج مراجعة المعلم.")+cloud;
+  }catch(err){$("saveStatus").textContent="تعذّر الحفظ المحلي: "+err.message}
   await refreshStats();
   if(e.models){
    if(e.models.student)$("studentModel").textContent=e.models.student;
    if(e.models.teacherA||e.models.teacherB)$("teacherModels").textContent=(e.models.teacherA||"—")+" + "+(e.models.teacherB||"—");
   }
-  log("اكتملت الجلسة","التقييم: "+(j?.score??"—")+" / 100 · "+(j?.verdict??"غير محدد"));
+  const j=e.judge;
+  log("اكتملت الجلسة","التقييم: "+(j?.score??"—")+" / 100 · "+(j?.verdict??"غير محدد")+" · حفظ تلقائي");
   $("state").textContent="مكتملة";$("live").textContent="DONE";
   document.querySelectorAll(".agent").forEach(el=>el.classList.remove("active"));return
  }
