@@ -4,11 +4,11 @@
   --surface:#18221c;
   --surface-raised:#1e2a22;
   --surface-deep:#121a15;
-  --line:#34453a;
+  --line:#6c7d6c;
   --line-soft:#29372e;
   --text:#edf1e8;
   --muted:#a1ae9f;
-  --quiet:#758477;
+  --quiet:#8b998c;
   --green:#c2db96;
   --green-deep:#263a2b;
   --amber:#e6b37d;
@@ -30,6 +30,8 @@ body{
 }
 button,input,textarea,select{font:inherit}
 button{cursor:pointer}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 button:disabled{opacity:.42;cursor:not-allowed}
 a{color:inherit;text-decoration:none}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -129,7 +131,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--green);box-shadow:0 0
   display:grid;grid-template-columns:repeat(3,minmax(100px,1fr)) minmax(150px,1.3fr);
   margin:20px 0 30px;padding:0 3px;
   border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);
-  animation:rise-in .55s .12s ease-out both;
+  
 }
 .session-item,.session-status{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border-left:1px solid var(--line-soft)}
 .session-item:first-child{padding-right:4px}
@@ -200,7 +202,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--green);box-shadow:0 0
   display:flex;align-items:center;justify-content:space-between;gap:25px;
   margin-top:18px;padding:20px 2px 21px;border-top:1px solid var(--line);
   border-bottom:1px solid var(--line-soft);
-  animation:rise-in .55s .27s ease-out both;
+  
 }
 .dataset-copy{max-width:560px}
 .dataset-overline{color:var(--amber)}
