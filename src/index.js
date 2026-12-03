@@ -334,6 +334,13 @@ async function arena(request, env) {
             difficulty: challenge.difficulty,
             challengeId: challenge.id
           });
+        } else if (prompt) {
+          emit("task", {
+            text: prompt,
+            topic,
+            difficulty,
+            challengeId: body.questionId || null
+          });
         }
         if (!prompt) throw new Error("لم يتم تجهيز التحدي.");
 
