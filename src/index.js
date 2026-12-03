@@ -297,6 +297,7 @@ async function arena(request, env) {
             );
             if (!answer || !answer.trim()) throw new Error("الاستجابة فارغة.");
             usedModels[role] = candidate;
+            usedModels[streamId] = candidate;
             if (candidate !== primaryModel) {
               emit("modelFallback", {
                 role, label, from: primaryModel, to: candidate,
@@ -417,7 +418,7 @@ async function arena(request, env) {
           challengeId: challenge?.id || body.questionId || null,
           prompt,
           gradingRubric: challenge?.rubric || body.rubric || null,
-          teacherReference: { ...teacherReference, answer: teacherReferenceAnswer },
+          teacherReference: { ...teacherReference, answer: teacherReferenceAnswer, model: usedModels.teacherReference || models.teacherA },
           researchSources,
           teacherCorrection,
           autoTeacherVerified: teacherCorrection.answerVerified && teacherCorrection.answer.length > 20,
