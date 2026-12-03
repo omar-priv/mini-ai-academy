@@ -60,12 +60,7 @@
       </div>
     </div>
     <div class="launch-footer">
-      <div class="save-rule">
-        <label class="check">
-          <input type="checkbox" id="autoApprove">
-          <span><strong>الحفظ التلقائي</strong><small>فقط عند ACCEPT ودرجة 85 أو أعلى</small></span>
-        </label>
-      </div>
+      <div class="save-rule"><span><strong>الحفظ التلقائي مفعّل</strong><small>كل محاولة مكتملة تُحفظ؛ الإجابة التي يحققها المعلمان تدخل Dataset تلقائياً.</small></span></div>
       <div class="actions">
         <button class="button button-primary" id="auto">ولّد تحدياً وابدأ <span aria-hidden="true">←</span></button>
         <button class="button button-outline" id="manual">ابدأ بسؤالي</button>
@@ -178,6 +173,7 @@
     <div class="auto-train-toolbar">
       <h3>التدريب التلقائي المتتابع</h3>
       <p>شغّل البنك كاملاً أو بنكك المستورد. كل سؤال يُحل ويُراجع ويُحفظ تلقائياً، وبعده ينتقل الموقع للسؤال التالي.</p>
+      <label class="check research-toggle"><input type="checkbox" id="teacherWebSearch"><span><strong>بحث خارجي للمعلم</strong><small>يبحث عن مقتطفات ومراجع عند الحاجة؛ قد يبطّئ الجلسة.</small></span></label>
       <div class="auto-train-actions">
         <button id="autoTrainBank" class="button button-primary">درّب بنك الأكاديمية · 500 سؤال</button>
         <button id="autoTrainImported" class="button button-outline">درّب أسئلتي المحفوظة</button>
