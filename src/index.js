@@ -7,7 +7,13 @@ let schemaPromise;
 async function schema(env){if(!env.DB)return false;if(!schemaPromise)schemaPromise=(async()=>{await env.DB.prepare("CREATE TABLE IF NOT EXISTS examples(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,topic TEXT,payload TEXT NOT NULL,quality_status TEXT NOT NULL DEFAULT 'human-approved')").run();await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)").run()})().catch(e=>{schemaPromise=null;throw e});await schemaPromise;return true}
 async function callAI(env,modelId,messages,onToken,maxTokens=500){
  if(!env.AI||typeof env.AI.run!=="function")throw Error("Workers AI binding مش مفعّل.");
- const options={messages,stream:true,max_tokens:maxTokens,temperature:0.35};\n if(modelId.includes("-lora")){if(!env.STUDENT_LORA_ID)throw Error("نموذج الطالب مضبوط على LoRA لكن STUDENT_LORA_ID غير مضاف في Cloudflare Secrets/Variables.");options.lora=env.STUDENT_LORA_ID;options.raw=true;}\n const output=await env.AI.run(modelId,options);
+ const options={messages,stream:true,max_tokens:maxTokens,temperature:0.35};
+ if(modelId.includes("-lora")){
+  if(!env.STUDENT_LORA_ID)throw Error("نموذج الطالب مضبوط على LoRA لكن STUDENT_LORA_ID غير مضاف في Cloudflare Variables.");
+  options.lora=env.STUDENT_LORA_ID;
+  options.raw=true;
+ }
+ const output=await env.AI.run(modelId,options);
  const stream=output instanceof Response?output.body:output;
  if(!stream||typeof stream.getReader!=="function"){const text=typeof output==="string"?output:(output?.response||output?.output_text||JSON.stringify(output));onToken(text);return text}
  const reader=stream.getReader(),decoder=new TextDecoder();let buf="",full="";
