@@ -6,7 +6,7 @@ const DEFAULTS = {
   teacherA: "@cf/zai-org/glm-4.7-flash",
   teacherB: "@cf/qwen/qwen3.8-27b"
 };
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
@@ -15,10 +15,6 @@ const send = (controller, data) => controller.enqueue(
   new TextEncoder().encode("data: " + JSON.stringify(data) + "\n\n")
 );
 
-function authorised(request, env) {
-  return !!env.ACADEMY_ACCESS_CODE &&
-    request.headers.get("X-Academy-Access") === env.ACADEMY_ACCESS_CODE;
-}
 function model(env, key) {
   const fallbackKey = key === "STUDENT_MODEL" ? "student" :
     key === "TEACHER_A_MODEL" ? "teacherA" : "teacherB";
@@ -78,7 +74,7 @@ function modelOptions(modelId, messages, maxTokens, stream) {
     temperature: 0.25
   };
   // Disable hidden reasoning for short, user-facing feedback; this reduces wasted output tokens.
-  if (modelId.includes("gemma-4") || modelId.includes("glm-4.7-flash")) {
+  if (modelId.includes("gemma-4")) {
     options.chat_template_kwargs = { enable_thinking: false, clear_thinking: true };
   }
   if (modelId.includes("qwen3.8")) {
@@ -336,12 +332,6 @@ async function handle(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/health") {
     return json({ ok: true, service: "Mini AI Academy", version: VERSION, ai: !!env.AI, database: !!env.DB });
-  }
-  if (url.pathname.startsWith("/api/") && !authorised(request, env)) {
-    return json(
-      { error: env.ACADEMY_ACCESS_CODE ? "رمز الدخول غير صحيح." : "لازم تضيف ACADEMY_ACCESS_CODE في Worker Secrets أولاً." },
-      env.ACADEMY_ACCESS_CODE ? 401 : 503
-    );
   }
   if (url.pathname === "/api/config") {
     return json({
